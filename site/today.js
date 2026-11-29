@@ -93,10 +93,10 @@
         cite(first.src, first.h, true),
         el("div", { class: "actions-row" }, el("a", { class: "btn-ink", href: "commonplace.html#review", text: "Begin today's review →" })));
     } else if (total) {
-      const favs = CP.allHighlights().filter(x => usable(x) && x.h.favourite);
-      const pick = pickSeeded(favs.length ? favs : CP.allHighlights().filter(usable), () => 1, "done");
+      // Keep the day's first review passage on the page until tomorrow's set replaces it.
+      const pick = q.ids.map(id => CP.findHighlight(id)).find(x => x && usable(x));
       box.append(kicker("Today's review", "accent"), el("h2", { class: "done-head", text: "Done for today" }));
-      if (pick) { leadId = pick.h.id; box.append(kicker("A favourite", "small"), quote(pick.h.text, "l"), cite(pick.src, pick.h, true)); }
+      if (pick) { leadId = pick.h.id; box.append(kicker("From today's review", "small"), quote(pick.h.text, sizeFor(pick.h.text.length)), cite(pick.src, pick.h, true)); }
       box.append(el("a", { class: "link-strong", href: "commonplace.html", text: "Commonplace Book →" }));
     } else {
       box.append(kicker("Today's review", "accent"), el("p", { class: "quote m", text: "Nothing is due today." }),
@@ -230,15 +230,6 @@
   function renderAiDesk() {
     const box = $("ai");
     const items = [];
-    if (CP.hasToken() && ready() && CP.hasHighlightData()) {
-      const mine = CP.allHighlights().filter(x => usable(x) && x.h.id !== libId && x.h.id !== leadId && x.h.tags.some(t => t === "ai" || t === "ai-parallel"));
-      const pick = pickSeeded(mine, x => (x.h.favourite ? 3 : 1) * (x.h.tags.includes("ai-parallel") ? 2 : 1), "ai");
-      if (pick) {
-        const tag = pick.h.tags.includes("ai-parallel") ? "ai-parallel" : "ai";
-        items.push(el("article", {}, kicker(`From your notes · ${tag}`, "small"), quote(pick.h.text, "sm"),
-          el("div", { class: "cite" }, pick.src.author && `${pick.src.author}, `, el("a", { href: libraryLink(pick.src.id) }, el("i", { text: pick.src.title })))));
-      }
-    }
     if (aiNews && aiNews.stories) {
       const s = recent(aiNews.stories, "ai-news-later-v1")[0];
       if (s) items.push(el("article", {}, kicker(`News · ${s.source}`, "small"),

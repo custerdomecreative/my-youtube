@@ -36,7 +36,7 @@
     <div class="updated" id="updated"></div>
   </header>
   <nav class="switch sub" id="desk" aria-label="The AI desk">
-    <a href="ai.html#news" data-tab="news" aria-current="page">News</a><a href="ai.html#videos" data-tab="videos">Videos</a><a href="ai.html#notes" data-tab="notes">Notes</a>
+    <a href="ai.html#news" data-tab="news" aria-current="page">News</a><a href="ai.html#videos" data-tab="videos">Videos</a>
   </nav>
 
   <!-- News: the AI feed, with the same password and reader as News -->
@@ -79,17 +79,12 @@
     <main class="list" id="vlist"></main>
   </section>
 
-  <!-- Notes: your own highlights tagged ai or ai-parallel (read on this device, never sent anywhere) -->
-  <section id="p-notes" hidden>
-    <main class="list" id="notes"></main>
-  </section>
 </div>
 
-<script src="cp-data.js"></script>
 <script src="news-core.js"></script>
 <script src="player.js"></script>
 <script>
-  // The AI desk: AI news, AI videos and your own notes on AI, in one place. Everything here is stored on this
+  // The AI desk: AI news and AI videos in one place. Everything here is stored on this
   // device only. Read and watched ticks are shared with News and Watch; the Read Later and Watch Later lists are
   // the AI ones (ai-news-later-v1, ai-later-v1).
   const { load, store } = NewsCore;
@@ -100,7 +95,7 @@
   let tab = "news";
   function showTab(name) {
     tab = name;
-    for (const t of ["news", "videos", "notes"]) $(`p-${t}`).hidden = t !== name;
+    for (const t of ["news", "videos"]) $(`p-${t}`).hidden = t !== name;
     document.querySelectorAll("#desk a").forEach(a => {
       if (a.dataset.tab === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -110,7 +105,7 @@
     showTab(a.dataset.tab);
     history.replaceState(null, "", location.pathname + location.search + `#${a.dataset.tab}`);
   }));
-  showTab(params.get("v") ? "videos" : ["news", "videos", "notes"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "news");
+  showTab(params.get("v") ? "videos" : ["news", "videos"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "news");
 
   // ---------- News ----------
   const NK = { read: "news-read-v1", later: "ai-news-later-v1" };
@@ -346,30 +341,6 @@
     .catch(() => {
       $("vlist").replaceChildren(el("div", { className: "empty" }, [el("strong", { textContent: "Couldn't load videos." }), document.createTextNode("Try again in a bit.")]));
     });
-
-  // ---------- Notes: your highlights tagged ai or ai-parallel ----------
-  const libraryLink = id => `commonplace.html#library/${encodeURIComponent(id)}`;
-  function renderNotes() {
-    const box = $("notes");
-    const placeholder = text => box.replaceChildren(el("div", { className: "empty" }, [el("strong", { textContent: "No notes yet." }), document.createTextNode(text)]));
-    if (!CP.hasToken() || !CP.hasHighlightData()) return placeholder("Your highlights tagged ai or ai-parallel will appear here once Commonplace has synced.");
-    const mine = CP.allHighlights().filter(x => x.h.text && x.h.tags.some(t => t === "ai" || t === "ai-parallel"))
-      .sort((a, b) => ((a.h.created || "") < (b.h.created || "") ? 1 : -1));
-    if (!mine.length) return placeholder("Tag a highlight “ai” or “ai-parallel” in the Commonplace Book and it will show up here.");
-    box.replaceChildren(...mine.map(({ src, h }) => el("article", { className: "note" }, [
-      el("blockquote", { textContent: `“${h.text}”` }),
-      el("div", { className: "cite" }, [
-        document.createTextNode(src.author && src.kind !== "thoughts" ? `${src.author}, ` : ""),
-        el("a", { href: libraryLink(src.id) }, [el("i", { textContent: src.title })]),
-        ...h.tags.filter(t => t === "ai" || t === "ai-parallel").map(t => el("span", { className: "tag", textContent: t })),
-      ]),
-      h.note ? el("p", { className: "own", textContent: h.note }) : document.createTextNode(""),
-    ])));
-  }
-  renderNotes();
-  CP.onChange(() => { clearTimeout(renderNotes.t); renderNotes.t = setTimeout(renderNotes, 200); });
-  CP.onStatus(() => { clearTimeout(renderNotes.t); renderNotes.t = setTimeout(renderNotes, 200); });
-  CP.init();
 
   // ---------- Coming back to the page ----------
   // Back button, another tab, or another device syncing can show a copy from memory: re-read what's saved.
