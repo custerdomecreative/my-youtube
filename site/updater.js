@@ -21,8 +21,10 @@
     cache: "no-store", ...opts,
     headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${get(KEYS.token)}`, ...(opts.headers || {}) },
   });
-  const dataUpdatedAt = async () => {
-    const data = await fetch(`videos.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json());
+  // While waiting for an update, always ask the server; on opening a page, the copy kept on the device will do.
+  const dataUpdatedAt = async (fresh = true) => {
+    const data = !fresh && window.DataCache ? await DataCache.load("videos.json")
+      : await fetch(`videos.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json());
     return data.updated ? new Date(data.updated).getTime() : 0;
   };
 
@@ -162,7 +164,7 @@
     checking = true;
     try {
       if (joinRunning()) return;
-      const age = Date.now() - await dataUpdatedAt();
+      const age = Date.now() - await dataUpdatedAt(false);
       if (age < STALE_MINUTES * 60000) return;
       if (!(await claimUpdate())) return;                 // another tab is handling it
       if (joinRunning() || minutesLeft() > 0) return;     // it may have just started one

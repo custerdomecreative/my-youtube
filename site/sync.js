@@ -181,9 +181,17 @@
     busy = true;
     try {
       show("Syncing…");
-      const res = await gh();
+      // Ask GitHub "has it changed since last time?": an unchanged file comes back as a quick, empty 304.
+      const last = attempt === 0 ? readLast() : null;
+      let res;
+      try { res = await gh(last ? { headers: { "If-None-Match": last.etag } } : {}); }
+      catch (e) { if (!last) throw e; saveLast(null); res = await gh(); }   // if the conditional request is refused, ask plainly
       let remote = null, sha;
-      if (res.ok) { const file = await res.json(); sha = file.sha; remote = JSON.parse(fromB64(file.content)); }
+      if (res.status === 304 && last) { sha = last.sha; remote = last.remote; }
+      else if (res.ok) {
+        const file = await res.json(); sha = file.sha; remote = JSON.parse(fromB64(file.content));
+        saveLast(res.headers.get("ETag"), sha, remote);
+      }
       else if (res.status === 404 && attempt === 0) {
         // Missing file, or no access to the repository: probe the repository itself.
         const repo = await fetch(`https://api.github.com/repos/${STATE_REPO}`, { cache: "no-store", headers: { Authorization: `Bearer ${token()}` } });
@@ -202,6 +210,7 @@
         if (put.status === 409 || put.status === 422) { busy = false; if (attempt < 2) return sync(attempt + 1); throw new Error("http"); }
         if (put.status === 401 || put.status === 403 || put.status === 404) throw new Error("setup");
         if (!put.ok) throw new Error("http");
+        try { const done = await put.json(); saveLast(null, done.content.sha, meta); } catch (e) { saveLast(null); }
       }
       show("Synced ✓");
       if (changed) reloadWhenIdle();
@@ -214,8 +223,20 @@
     }
   }
 
-  // Another device changed things: show it, but never interrupt a video or an open article.
+  // The last copy fetched, so an unchanged file needn't be downloaded again. Kept out of the tracked keys.
+  const LAST_KEY = "sync-last-v1";
+  function readLast() { try { const v = JSON.parse(rawGet.call(localStorage, LAST_KEY)); return v && v.etag ? v : null; } catch (e) { return null; } }
+  function saveLast(etag, sha, remote) {
+    try {
+      const text = etag ? JSON.stringify({ etag, sha, remote }) : "";
+      if (text && text.length < 800000) rawSet.call(localStorage, LAST_KEY, text); else localStorage.removeItem(LAST_KEY);
+    } catch (e) {}
+  }
+
+  // Another device changed things: pages that can redraw themselves do (window.onStateSynced);
+  // others reload, but never in the middle of a video or an open article.
   function reloadWhenIdle() {
+    if (typeof window.onStateSynced === "function") { try { return window.onStateSynced(); } catch (e) { /* reload instead */ } }
     if (document.querySelector(".player iframe, .reader, .pseudo-fs") || document.hidden) pendingReload = true;
     else location.reload();
   }
@@ -237,7 +258,7 @@
       if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; setTimeout(sync, 300); }
       return;
     }
-    if (pendingReload && !document.querySelector(".player iframe, .reader, .pseudo-fs")) return location.reload();
+    if (pendingReload && !document.querySelector(".player iframe, .reader, .pseudo-fs")) { pendingReload = false; return reloadWhenIdle(); }
     sync();
   });
   document.addEventListener("DOMContentLoaded", () => { if (status) show(status); sync(); });
