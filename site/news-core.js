@@ -64,13 +64,18 @@ const NewsCore = (() => {
   function figure(src, alt) {
     const img = el("img", { src, alt: alt || "", loading: "lazy" });
     const fig = el("figure", {}, [img]);
-    if (alt) fig.append(el("figcaption", { textContent: alt }));
     img.addEventListener("error", () => fig.remove());
     return fig;
   }
+  // Some older articles were saved with their accents garbled ("LundstrÃ¶m"): put those back.
+  const fixText = t => {
+    if (typeof t !== "string" || !/[ÃÂ][\u0080-\u00bf]/.test(t)) return t;
+    try { return decodeURIComponent(escape(t)); } catch (e) { return t; }
+  };
   // Formatted text arrives as [[text, style], ...]; style is "", "b", "i", "bi" or "c".
   function inline(runs) {
-    return runs.map(([text, style]) => {
+    return runs.map(([raw, style]) => {
+      const text = fixText(raw);
       if (style === "b") return el("strong", { textContent: text });
       if (style === "i") return el("em", { textContent: text });
       if (style === "bi") return el("strong", {}, [el("em", { textContent: text })]);
@@ -93,10 +98,10 @@ const NewsCore = (() => {
         continue;
       }
       list = null;
-      if (typeof b === "string") blocks.push(el("p", { textContent: b }));
+      if (typeof b === "string") blocks.push(el("p", { textContent: fixText(b) }));
       else if (b.p) blocks.push(el("p", {}, inline(b.p)));
       else if (b.img) blocks.push(figure(b.img, b.alt));
-      else if (b.h) blocks.push(el("h3", { textContent: b.h }));
+      else if (b.h) blocks.push(el("h3", { textContent: fixText(b.h) }));
     }
     // No photos in the article text: lead with the story's own picture.
     // BBC feed thumbnails are small, so ask for a larger size of the same image.
