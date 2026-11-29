@@ -19,7 +19,6 @@
   .reader code { font-family: ui-monospace, Menlo, monospace; font-size: 0.9em; background: var(--line); padding: 1px 5px; border-radius: 4px; }
   .reader figure { margin: 0 0 1em; }
   .reader img { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--line); }
-  .reader figcaption { color: var(--muted); font-size: 13px; line-height: 1.4; margin-top: 6px; }
   .reader h3 { font-size: 18px; line-height: 1.3; margin: 1.4em 0 0.5em; }
   .reader .done { margin-top: 4px; }
   .unlock { max-width: 360px; margin: 48px auto; text-align: center; }

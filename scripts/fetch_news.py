@@ -230,7 +230,7 @@ def article_text(url: str, story_id: str, budget: list) -> list | None:
             time.sleep(FETCH_DELAY)
             resp = SESSION.get(url, timeout=25)
             resp.raise_for_status()
-            markdown = trafilatura.extract(resp.text, url=url, output_format="markdown",
+            markdown = trafilatura.extract(resp.content, url=url, output_format="markdown",
                                            include_images=True, include_links=False,
                                            include_comments=False, include_tables=False,
                                            favor_precision=True)
@@ -255,7 +255,7 @@ def collect(source: dict, cutoff: datetime, budget: list) -> tuple[list, dict]:
     dates = sorted((d for d in (published(e) for e in feed.entries) if d), reverse=True)
     print(f"  {source['name']}: {len(feed.entries)} entries in feed, newest "
           f"{dates[0].isoformat() if dates else 'n/a'}, oldest {dates[-1].isoformat() if dates else 'n/a'}")
-    for entry in feed.entries:
+    for rank, entry in enumerate(feed.entries):
         link = entry.get("link", "")
         when = published(entry)
         if not link or (when and when < cutoff):
@@ -269,6 +269,7 @@ def collect(source: dict, cutoff: datetime, budget: list) -> tuple[list, dict]:
             "published": when.isoformat() if when else "",
             "summary": strip_tags(entry.get("summary", "")),
             "image": image_for(entry),
+            "rank": rank,   # position in the feed: 0 is the paper's top story
             "text": None,
         }
         if source.get("fulltext") and not SKIP_FULLTEXT.search(link):
