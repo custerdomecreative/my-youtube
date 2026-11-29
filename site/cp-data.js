@@ -325,7 +325,7 @@
     }
     const ids = set.ids.filter(id => findHighlight(id));
     const isDone = id => review[id] && review[id].last === today;
-    return { pending: ids.filter(id => !isDone(id)), done: ids.filter(isDone).length };
+    return { ids, pending: ids.filter(id => !isDone(id)), done: ids.filter(isDone).length };
   }
   // ---------- now reading ----------
   // The front page's "Now reading": a pinned book if there is one, else the book whose latest highlight is newest.

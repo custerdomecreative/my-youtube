@@ -10,7 +10,7 @@ published with GitHub Pages, and it opens on Today.
 | Today | `index.html` | The front page: a highlight to start the day, From your library, Now reading, today's paper, the AI desk, your watch list. Built on this device from the other sections' data. |
 | Commonplace Book | `commonplace.html` | Highlights and review (private, see below). On the phone tab bar it's "Book". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
-| AI | `ai.html` | One desk with three tabs: News, Videos, and Notes (my highlights tagged `ai` or `ai-parallel`). |
+| AI | `ai.html` | One desk with two tabs: News and Videos. |
 | Watch | `watch.html` | The watch list, with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. |
 
 Old links still work: `./?s=ai`, `news.html?s=ai` and `watch.html?s=ai` go to the AI
@@ -62,8 +62,6 @@ page where the site allows it (not NYT).
   about every 2 hours) with `scripts/fetch_feeds.py ai` and `scripts/fetch_news.py ai`,
   which write `ai-videos.json`, `ai-news.enc.json` and `ai-status.json`. AI news is
   encrypted with the same `NEWS_PASSWORD`, so an unlocked device can read both.
-- **Notes**: my own highlights tagged `ai` or `ai-parallel`, read from Commonplace on
-  the device (never published).
 
 Watched and read ticks are shared with Watch and News; Watch Later, Read Later,
 Playing and Favourites for AI items are kept separately. AI channels aren't in the
