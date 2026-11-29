@@ -20,6 +20,7 @@
 </script>
 <link rel="stylesheet" href="style.css">
 <script src="sync.js"></script>
+<script src="datacache.js"></script>
 <script src="toolbar.js"></script>
 <style>
   .channel-list { display: grid; gap: 10px; }
@@ -246,6 +247,7 @@
   let refreshTimer;
   const refreshSoon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshFromStorage, 150); };
   window.addEventListener("pageshow", e => { if (e.persisted) refreshSoon(); });
+  window.onStateSynced = refreshSoon;   // another device changed something: redraw instead of reloading
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });
   window.addEventListener("storage", e => { if (["watched-v1", KEYS.later, "progress-v1", "favourites-v1"].includes(e.key)) refreshSoon(); });
 
@@ -303,8 +305,7 @@
   });
   showTab();
 
-  fetch(`videos.json?t=${Date.now()}`, { cache: "no-store" })
-    .then(r => r.json())
+  DataCache.load("videos.json")
     .then(data => {
       videos = data.videos || [];
       document.getElementById("updated").textContent = data.updated ? `Updated ${ago(data.updated)}` : "";

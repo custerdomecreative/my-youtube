@@ -22,6 +22,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="news.css">
 <script src="sync.js"></script>
+<script src="datacache.js"></script>
 <script src="toolbar.js"></script>
 </head>
 <body>
@@ -265,6 +266,7 @@
   let refreshTimer;
   const refreshSoon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshFromStorage, 150); };
   window.addEventListener("pageshow", e => { if (e.persisted) refreshSoon(); });
+  window.onStateSynced = refreshSoon;   // another device changed something: redraw instead of reloading
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });
   window.addEventListener("storage", e => { if ([KEYS.read, KEYS.later].includes(e.key)) refreshSoon(); });
 
@@ -278,7 +280,7 @@
       }
       const failed = (status?.sources || []).filter(s => s.error).map(s => s.name);
       if (failed.length) { $("warn").textContent = `Couldn't refresh: ${failed.join(", ")}`; $("warn").hidden = false; }
-      encrypted = await fetch(`news.enc.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json());
+      encrypted = await DataCache.load("news.enc.json");
       const key = await NewsCore.savedKey();
       if (key) {
         try { return start(await NewsCore.decrypt(encrypted, key)); } catch (e) { /* password changed */ }

@@ -168,9 +168,7 @@
     const raw = load("news-key-v1", null);
     if (!raw) return { locked: true };
     try {
-      const res = await fetch(`${prefix}news.enc.json?t=${Date.now()}`, { cache: "no-store" });
-      if (!res.ok) return { error: true };
-      const enc = await res.json();
+      const enc = await DataCache.load(`${prefix}news.enc.json`);
       const key = await crypto.subtle.importKey("raw", b64(raw), { name: "AES-GCM" }, false, ["decrypt"]);
       const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(enc.iv) }, key, b64(enc.data));
       return { stories: JSON.parse(new TextDecoder().decode(plain)).stories || [] };
@@ -275,13 +273,15 @@
 
   loadStories("").then(d => { newsData = d; renderNews(); });
   loadStories("ai-").then(d => { aiNews = d; renderAiDesk(); });
-  fetch(`ai-videos.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()).then(d => { aiVideos = d.videos || []; renderAiDesk(); }).catch(() => {});
-  fetch(`videos.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json())
+  DataCache.load("ai-videos.json").then(d => { aiVideos = d.videos || []; renderAiDesk(); }).catch(() => {});
+  DataCache.load("videos.json")
     .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
 
   // Back to the page, or a new day: redraw from what's saved on this device.
   const refresh = () => { if (!document.hidden) { renderAll(); } };
   document.addEventListener("visibilitychange", refresh);
   window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
+  // Another device changed something: redraw instead of reloading the page.
+  window.onStateSynced = renderAll;
   window.addEventListener("storage", e => { if (/^(watched-v1|later-v1|ai-later-v1|news-read-v1|news-later-v1|ai-news-later-v1)$/.test(e.key || "")) { renderNews(); renderAiDesk(); renderWatch(); } });
 })();

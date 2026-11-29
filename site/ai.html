@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="news.css">
 <script src="sync.js"></script>
+<script src="datacache.js"></script>
 <script src="toolbar.js"></script>
 <style>
   .note { padding: 16px 0; border-top: 1px solid var(--line); }
@@ -209,7 +210,7 @@
       }
       const failed = (status?.sources || []).filter(s => s.error).map(s => s.name);
       if (failed.length) { $("nwarn").textContent = `Couldn't refresh: ${failed.join(", ")}`; $("nwarn").hidden = false; }
-      encrypted = await fetch(`ai-news.enc.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json());
+      encrypted = await DataCache.load("ai-news.enc.json");
       const key = await NewsCore.savedKey();
       if (key) {
         try { return startNews(await NewsCore.decrypt(encrypted, key)); } catch (e) { /* password changed */ }
@@ -327,8 +328,7 @@
     const play = node.querySelector(".player > button");
     if (play) play.click();
   }
-  fetch(`ai-videos.json?t=${Date.now()}`, { cache: "no-store" })
-    .then(r => r.json())
+  DataCache.load("ai-videos.json")
     .then(data => {
       videos = data.videos || [];
       $("updated").textContent = data.updated ? `Updated ${ago(data.updated)}` : "";
@@ -354,6 +354,7 @@
   let refreshTimer;
   const refreshSoon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshFromStorage, 150); };
   window.addEventListener("pageshow", e => { if (e.persisted) refreshSoon(); });
+  window.onStateSynced = refreshSoon;   // another device changed something: redraw instead of reloading
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });
   window.addEventListener("storage", e => { if ([NK.read, NK.later, VK.watched, VK.later, "progress-v1", "favourites-v1"].includes(e.key)) refreshSoon(); });
 </script>
