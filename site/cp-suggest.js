@@ -132,21 +132,23 @@ Call the record_tags tool once with every passage's index. If you can't use the 
   }
 
   // Notes typed on the Kindle's keyboard: fix spelling and shorthand, keep Aaron's words. Returns tidied texts in order.
-  const TIDY = `These are quick notes Aaron typed on a Kindle's on-screen keyboard while reading, so they're full of typos. For each note, fix spelling, typos, spacing, capitalisation and punctuation, and expand shorthand only when it's unambiguous (w → with, bc → because). Keep his words, meaning, tone and length: don't add ideas, don't explain, don't make it formal and don't finish his sentences. Use the book and the highlighted passage only to work out names and words he meant. Leave anything you can't work out as he typed it. Call record_notes once with every note's index.`;
+  const TIDY = `These are quick notes Aaron typed on a Kindle's on-screen keyboard while reading, so they're full of typos. For each note, fix spelling, typos, spacing, capitalisation and punctuation, and expand shorthand only when it's unambiguous (w → with, bc → because). Keep his words, meaning, tone and length: don't add ideas, don't explain, don't make it formal and don't finish his sentences. Use the book and the highlighted passage only to work out names and words he meant. Leave anything you can't work out as he typed it. Call record_notes once with every note's index. If you can't use the tool, reply with only the JSON {"notes": [{"i": 0, "text": "..."}]} and nothing else.`;
   async function tidyNotes(notes) {
     const key = get(KEY);
     if (!key) throw new Error("No Anthropic key on this device.");
     const out = notes.map(n => n.note);
     for (let i = 0; i < notes.length; i += 20) {
       const batch = notes.slice(i, i + 20);
-      const data = await request(key, {
+      const ask = () => request(key, {
         model: model(), max_tokens: 4096, system: TIDY,
-        tool_choice: { type: "tool", name: "record_notes" },   // always answer through the tool, never in prose
         tools: [{ name: "record_notes", description: "Record the tidied notes.", input_schema: { type: "object", required: ["notes"], properties: { notes: { type: "array", items: {
           type: "object", required: ["i", "text"], properties: { i: { type: "integer" }, text: { type: "string" } } } } } } }],
         messages: [{ role: "user", content: "Notes (JSON):\n" + JSON.stringify(batch.map((n, j) => ({ i: j, book: n.book, passage: (n.passage || "").slice(0, 600), note: n.note }))) }],
       });
-      for (const r of toolList(data, "record_notes", "notes")) if (batch[r.i] && typeof r.text === "string" && r.text.trim()) out[i + r.i] = r.text.trim();
+      // This model can't be made to use the tool, so if a reply comes back in a form the app can't read, ask once more.
+      let list;
+      try { list = toolList(await ask(), "record_notes", "notes"); } catch (e) { if (!/couldn't be read/.test(e.message)) throw e; list = toolList(await ask(), "record_notes", "notes"); }
+      for (const r of list) if (batch[r.i] && typeof r.text === "string" && r.text.trim()) out[i + r.i] = r.text.trim();
     }
     return out;
   }
