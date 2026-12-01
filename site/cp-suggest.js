@@ -137,10 +137,11 @@ Call the record_tags tool once with every passage's index. If you can't use the 
     const key = get(KEY);
     if (!key) throw new Error("No Anthropic key on this device.");
     const out = notes.map(n => n.note);
-    for (let i = 0; i < notes.length; i += 40) {
-      const batch = notes.slice(i, i + 40);
+    for (let i = 0; i < notes.length; i += 20) {
+      const batch = notes.slice(i, i + 20);
       const data = await request(key, {
         model: model(), max_tokens: 4096, system: TIDY,
+        tool_choice: { type: "tool", name: "record_notes" },   // always answer through the tool, never in prose
         tools: [{ name: "record_notes", description: "Record the tidied notes.", input_schema: { type: "object", required: ["notes"], properties: { notes: { type: "array", items: {
           type: "object", required: ["i", "text"], properties: { i: { type: "integer" }, text: { type: "string" } } } } } } }],
         messages: [{ role: "user", content: "Notes (JSON):\n" + JSON.stringify(batch.map((n, j) => ({ i: j, book: n.book, passage: (n.passage || "").slice(0, 600), note: n.note }))) }],
