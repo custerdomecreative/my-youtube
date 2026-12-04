@@ -47,6 +47,10 @@ TOPICS = [
 ]
 
 
+PAPER_SECTIONS = [("The New York Times", {"NYT"}), ("BBC World", {"BBC World"}), ("RTÉ News", {"RTÉ News"}),
+                  ("Sport", {"BBC Sport"}), ("Games", {"VGC"})]
+
+
 def text_of(s):
     return f"{s.get('title', '')} {s.get('summary') or ''}"
 
@@ -129,9 +133,25 @@ def blocks_html(blocks):
     return "\n".join(out)
 
 
+def block_words(blocks):
+    def words(b):
+        if isinstance(b, str):
+            return len(b.split())
+        rs = b.get("p") or b.get("li")
+        return sum(len(t.split()) for t, _ in rs) if rs else len(str(b.get("h", "")).split())
+    return sum(words(b) for b in blocks or [])
+
+
+def minutes(s):
+    n = block_words(s.get("text"))
+    return max(1, round(n / 230)) if n else None
+
+
 def story_html(s):
     when = published(s)
     meta = s["source"] + (f" · {when.astimezone(IRELAND):%a %-d %b, %H:%M}" if when else "")
+    if minutes(s):
+        meta += f" · {minutes(s)} min read"
     if s.get("author"):
         meta = f"{s['author']} · {meta}"
     body = blocks_html(s.get("text") or [])
@@ -147,6 +167,8 @@ h2 { font-size: 1.6em; }
 h3 { font-size: 1.1em; margin-top: 1.2em; }
 p.meta { font-size: 0.85em; color: #555; margin: 0 0 1.2em; }
 p.link { font-size: 0.75em; color: #555; margin-top: 1.5em; word-wrap: break-word; }
+p.front { margin: 0 0 0.9em; }
+span.meta { font-size: 0.85em; color: #555; }
 code { font-family: monospace; font-size: 0.9em; }"""
 
 
@@ -177,7 +199,21 @@ def make_epub(title, sections):
             out.append(fmt_group(heading, entries, items) if heading else items)
         return "".join(out)
 
-    nav_body = '<nav epub:type="toc" id="toc"><h2>Contents</h2><ol>' + nav_items(
+    # A front page: every headline with a line of summary and its reading time, linked to the story.
+    front = [f"<h2>{esc(title)}</h2>"]
+    files = iter(f for f, _, _ in chapters)
+    for heading, stories in sections:
+        if heading:
+            front.append(f"<h3>{esc(heading)}</h3>")
+        for s in stories:
+            f = next(files)
+            mins = f" · {minutes(s)} min" if minutes(s) else ""
+            src = "" if heading else f"{esc(s['source'])} · "
+            summary = (s.get("summary") or "").strip()
+            summary = summary[:180].rsplit(" ", 1)[0] + "…" if len(summary) > 180 else summary
+            front.append(f'<p class="front"><a href="{f}"><b>{esc(s["title"])}</b></a><br/>'
+                         f'<span class="meta">{src}{esc(summary)}{esc(mins)}</span></p>')
+    nav_body = '<nav epub:type="toc" id="toc"><h2>Contents</h2><ol><li><a href="front.xhtml">Front page</a></li>' + nav_items(
         lambda f, l: f'<li><a href="{f}">{esc(l)}</a></li>',
         lambda h, e, items: f'<li><a href="{e[0][0]}">{esc(h)}</a><ol>{items}</ol></li>') + "</ol></nav>"
     point = [0]
@@ -192,7 +228,8 @@ def make_epub(title, sections):
         for heading, entries in toc if entries)
     ncx = ('<?xml version="1.0" encoding="utf-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">'
            f'<head><meta name="dtb:uid" content="{book_id}"/></head><docTitle><text>{esc(title)}</text></docTitle>'
-           f"<navMap>{ncx_points}</navMap></ncx>")
+           f'<navMap><navPoint id="front" playOrder="0"><navLabel><text>Front page</text></navLabel>'
+           f'<content src="front.xhtml"/></navPoint>{ncx_points}</navMap></ncx>')
     modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest = "".join(f'<item id="c{i}" href="{f}" media-type="application/xhtml+xml"/>' for i, (f, _, _) in enumerate(chapters))
     spine = "".join(f'<itemref idref="c{i}"/>' for i in range(len(chapters)))
@@ -204,8 +241,9 @@ def make_epub(title, sections):
            f'<meta property="dcterms:modified">{modified}</meta></metadata>'
            '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
            '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'
+           f'<item id="front" href="front.xhtml" media-type="application/xhtml+xml"/>'
            f'<item id="css" href="style.css" media-type="text/css"/>{manifest}</manifest>'
-           f'<spine toc="ncx"><itemref idref="nav"/>{spine}</spine></package>')
+           f'<spine toc="ncx"><itemref idref="front"/><itemref idref="nav" linear="no"/>{spine}</spine></package>')
     buf = BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
@@ -213,7 +251,8 @@ def make_epub(title, sections):
                    'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
                    '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
                    compress_type=zipfile.ZIP_DEFLATED)
-        files = {"content.opf": opf, "toc.ncx": ncx, "style.css": CSS, "nav.xhtml": page("Contents", nav_body)}
+        files = {"content.opf": opf, "toc.ncx": ncx, "style.css": CSS, "nav.xhtml": page("Contents", nav_body),
+                 "front.xhtml": page(title, "\n".join(front))}
         files.update({f: x for f, _, x in chapters})
         for name, data in files.items():
             z.writestr(f"OEBPS/{name}", data, compress_type=zipfile.ZIP_DEFLATED)
@@ -237,8 +276,10 @@ def paper_edition(now, news_file=None):
     print(f"Today's paper: {len(stories)} stories, {sum(1 for s in stories if s.get('text'))} with full text.")
     if not stories:
         return None
+    # One section per paper, each led by its top story and then in the usual topic order.
+    sections = [(name, [s for s in stories if s["source"] in sources]) for name, sources in PAPER_SECTIONS]
     local = now.astimezone(IRELAND)
-    return f"The Margin, {local:%a %-d %b %Y}", [(None, stories)]
+    return f"The Margin, {local:%a %-d %b %Y}", [(n, ss) for n, ss in sections if ss]
 
 
 def ai_edition(now):
