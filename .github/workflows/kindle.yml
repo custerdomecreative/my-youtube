@@ -1,0 +1,49 @@
+# Sends The Margin to the Kindle as an ebook (scripts/kindle.py):
+#   - Today's paper every morning, arriving around 7am Irish time
+#   - The week's AI posts on Saturday mornings, around 8am
+# GitHub schedules are in UTC, so each edition has two runs an hour apart and the script keeps whichever one
+# matches Irish time (winter or summer). Run it by hand from the Actions tab to send one now.
+#
+# Needs these repository secrets: NEWS_PASSWORD (already set), GMAIL_USER, GMAIL_APP_PASSWORD, KINDLE_EMAIL.
+# The logs are public: the script only prints counts.
+name: Send to Kindle
+
+on:
+  schedule:
+    - cron: "50 5 * * *"   # paper, summer time
+    - cron: "50 6 * * *"   # paper, winter time
+    - cron: "0 7 * * 6"    # AI digest, summer time
+    - cron: "0 8 * * 6"    # AI digest, winter time
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: "Which edition to send now"
+        type: choice
+        options: [paper, ai]
+        default: paper
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: pip install --quiet feedparser trafilatura cryptography requests
+      - name: Send
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          EDITION: ${{ inputs.edition }}
+          NEWS_PASSWORD: ${{ secrets.NEWS_PASSWORD }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          KINDLE_EMAIL: ${{ secrets.KINDLE_EMAIL }}
+        run: |
+          case "$SCHEDULE" in
+            "50 5 * * *"|"50 6 * * *") python scripts/kindle.py paper --local-hour 6 ;;
+            "0 7 * * 6"|"0 8 * * 6")   python scripts/kindle.py ai --local-hour 8 ;;
+            *)                         python scripts/kindle.py "${EDITION:-paper}" ;;
+          esac
