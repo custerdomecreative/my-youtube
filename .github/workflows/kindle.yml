@@ -5,6 +5,8 @@
 # matches Irish time (winter or summer). Run it by hand from the Actions tab to send one now.
 #
 # Needs these repository secrets: NEWS_PASSWORD (already set), GMAIL_USER, GMAIL_APP_PASSWORD, KINDLE_EMAIL.
+# Optional: STATE_TOKEN, a GitHub token with "Contents: Read and write" on my-youtube-state, which adds the
+# Read later list to the paper and takes the stories off the list once they're sent.
 # The logs are public: the script only prints counts.
 name: Send to Kindle
 
@@ -41,6 +43,7 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           KINDLE_EMAIL: ${{ secrets.KINDLE_EMAIL }}
+          STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
         run: |
           case "$SCHEDULE" in
             "50 5 * * *"|"50 6 * * *") python scripts/kindle.py paper --local-hour 6 ;;

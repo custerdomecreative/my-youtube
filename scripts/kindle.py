@@ -8,9 +8,11 @@ Options:
     --out FILE         write the EPUB to FILE instead of emailing it (for testing)
     --news FILE        read the encrypted news from FILE instead of the published site
     --ai-news FILE     the same for the AI desk's news
+    --state FILE       read the Read later lists from FILE (a copy of state.json) instead of GitHub
     --local-hour H     only run if this scheduled run was meant for H o'clock in Ireland (see kindle.yml)
 
-Secrets (environment): NEWS_PASSWORD for the paper; GMAIL_USER, GMAIL_APP_PASSWORD and KINDLE_EMAIL to send.
+Secrets (environment): NEWS_PASSWORD for the paper; GMAIL_USER, GMAIL_APP_PASSWORD and KINDLE_EMAIL to send;
+STATE_TOKEN (optional) to read the Read later lists from the private state repository and clear what was sent.
 Without the email secrets it says so and stops, without failing.
 
 The repository and its job logs are public, so this prints counts only: never headlines or article text.
@@ -52,6 +54,9 @@ TOPICS = [
 PAPER_SECTIONS = [("The New York Times", {"NYT"}), ("BBC World", {"BBC World"}), ("RTÉ News", {"RTÉ News"}),
                   ("Sport", {"BBC Sport"}), ("Games", {"VGC"})]
 AI_SECTION = "From the AI desk"
+LATER_SECTION = "Saved for later"
+LATER_KINDS = ("newsLater", "aiNewsLater")   # the app's Read later lists, in the synced state file
+STATE_API = "https://api.github.com/repos/custerdomecreative/my-youtube-state/contents/state.json"
 AI_PER_PAPER = 2      # newest AI-feed posts in each morning's paper, from different publications
 
 
@@ -67,15 +72,18 @@ def published(s):
 
 
 def todays_paper(stories, now):
+    """Today's paper as site/paper.js picks it, except that sport and games aren't limited to one story each."""
     def in_window(s):
         p = published(s)
         return p is None or now - p < timedelta(hours=PAPER_HOURS)
     recent = sorted((s for s in stories if in_window(s)), key=lambda s: s.get("published") or "", reverse=True)
     news = [s for s in recent if s["source"] in NEWS_SOURCES]
-    sport = next((s for s in recent if s["source"] == "BBC Sport" and WANTED_SPORT.search(text_of(s))
-                  and not (OTHER_SPORT.search(text_of(s)) and not re.search(r"\b(rugby|football)\b", text_of(s), re.I))), None)
-    games = next((s for s in recent if s["source"] == "VGC" and not re.search("walkthrough", text_of(s), re.I)), None)
-    paper = news + [s for s in (sport, games) if s]
+    # Unlike the app's front page (one of each), the Kindle paper takes every rugby/football story and every
+    # VGC story from the last day, still leaving out VGC walkthroughs.
+    sport = [s for s in recent if s["source"] == "BBC Sport" and WANTED_SPORT.search(text_of(s))
+             and not (OTHER_SPORT.search(text_of(s)) and not re.search(r"\b(rugby|football)\b", text_of(s), re.I))]
+    games = [s for s in recent if s["source"] == "VGC" and not re.search("walkthrough", text_of(s), re.I)]
+    paper = news + sport + games
     priority = lambda s: next((i for i, f in enumerate(TOPICS) if f(s)), len(TOPICS))
     # Newest first within each group: sort by time, then (stably) by group.
     return sorted(sorted(paper, key=lambda s: s.get("published") or "", reverse=True), key=priority)
@@ -153,7 +161,7 @@ def minutes(s):
 
 def story_html(s):
     when = published(s)
-    meta = s["source"] + (f" · {when.astimezone(IRELAND):%a %-d %b, %H:%M}" if when else "")
+    meta = s.get("source", "") + (f" · {when.astimezone(IRELAND):%a %-d %b, %H:%M}" if when else "")
     if minutes(s):
         meta += f" · {minutes(s)} min read"
     if s.get("author"):
@@ -222,7 +230,7 @@ def make_epub(title, sections):
         for s in stories:
             f = next(files)
             mins = f" · {minutes(s)} min" if minutes(s) else ""
-            src = f"{esc(s['source'])} · " if heading in (None, AI_SECTION) else ""
+            src = f"{esc(s['source'])} · " if heading in (None, AI_SECTION, LATER_SECTION) else ""
             summary = (s.get("summary") or "").strip()
             summary = summary[:180].rsplit(" ", 1)[0] + "…" if len(summary) > 180 else summary
             front.append(f'<p class="front"><a href="{f}"><b>{esc(s["title"])}</b></a><br/>'
@@ -287,6 +295,59 @@ def ai_picks(now, stories):
     return newest(24)[:AI_PER_PAPER] or newest(48)[:1]
 
 
+# ---------- The Read later lists (the app's synced state, in the private state repository) ----------
+def state_request(method="GET", body=None):
+    import requests
+    token = os.environ.get("STATE_TOKEN", "")
+    resp = requests.request(method, STATE_API, json=body, timeout=30, headers={
+        "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"})
+    return resp
+
+
+def read_state(state_file=None):
+    """Returns (state, sha), or (None, None) if there's no STATE_TOKEN secret or the file can't be read."""
+    if state_file:
+        return json.loads(Path(state_file).read_text()), None
+    if not os.environ.get("STATE_TOKEN"):
+        print("STATE_TOKEN secret not set; no Saved for later section.")
+        return None, None
+    resp = state_request()
+    if not resp.ok:
+        print(f"Couldn't read the saved lists (HTTP {resp.status_code}).")
+        return None, None
+    f = resp.json()
+    return json.loads(base64.b64decode(f["content"])), f["sha"]
+
+
+def later_stories(state):
+    """Every story on the Read later lists (news and AI desk), oldest saved first."""
+    entries = [(e["t"], e["item"]) for kind in LATER_KINDS for e in ((state or {}).get(kind) or {}).values()
+               if isinstance(e, dict) and isinstance(e.get("item"), dict) and e["item"].get("id")]
+    return [dict({"source": "", "title": "(untitled)"}, **item) for _, item in sorted(entries, key=lambda x: x[0])]
+
+
+def clear_later(ids):
+    """Take the sent stories off the Read later lists, the same way the app does (a removal stamped now), so
+    every device drops them at its next sync. Retries if a device wrote the file in between."""
+    import time
+    for _ in range(3):
+        state, sha = read_state()
+        if state is None:
+            return
+        t = int(time.time() * 1000)
+        for kind in LATER_KINDS:
+            for i in ids & set((state.get(kind) or {}).keys()):
+                state[kind][i] = {"t": t, "item": None}
+        content = base64.b64encode(json.dumps(state).encode()).decode()
+        resp = state_request("PUT", {"message": "Sent to Kindle", "content": content, "sha": sha})
+        if resp.ok:
+            print(f"Took {len(ids)} stories off the Read later list.")
+            return
+        if resp.status_code not in (409, 422):
+            break
+    print(f"Couldn't update the Read later list (HTTP {resp.status_code}); they'll be sent again tomorrow.")
+
+
 def load_enc(name, now, local_file=None):
     if local_file:
         return json.loads(Path(local_file).read_text())
@@ -296,7 +357,7 @@ def load_enc(name, now, local_file=None):
     return resp.json()
 
 
-def paper_edition(now, news_file=None, ai_file=None):
+def paper_edition(now, news_file=None, ai_file=None, state_file=None):
     password = os.environ.get("NEWS_PASSWORD", "")
     if not password:
         print("NEWS_PASSWORD secret not set; can't open the news.")
@@ -314,6 +375,15 @@ def paper_edition(now, news_file=None, ai_file=None):
         ai = []
     print(f"AI desk: {len(ai)} stories.")
     sections.insert(3, (AI_SECTION, ai))
+    try:   # the Read later list goes first: those are the ones picked by hand
+        later = later_stories(read_state(state_file)[0])
+    except Exception as exc:
+        print(f"Saved for later: ERROR {type(exc).__name__}")
+        later = []
+    print(f"Saved for later: {len(later)} stories.")
+    if later:
+        saved = {s["id"] for s in later}
+        sections = [(LATER_SECTION, later)] + [(n, [s for s in ss if s["id"] not in saved]) for n, ss in sections]
     local = now.astimezone(IRELAND)
     return f"The Margin, {local:%a %-d %b %Y}", [(n, ss) for n, ss in sections if ss]
 
@@ -344,7 +414,7 @@ def send(title, epub):
     user, password, kindle = (os.environ.get(k, "") for k in ("GMAIL_USER", "GMAIL_APP_PASSWORD", "KINDLE_EMAIL"))
     if not (user and password and kindle):
         print("GMAIL_USER, GMAIL_APP_PASSWORD or KINDLE_EMAIL secret not set; not sending.")
-        return
+        return False
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = user, kindle, title
     msg.set_content(f"{title}, from The Margin.")
@@ -354,6 +424,7 @@ def send(title, epub):
         smtp.login(user, password.replace(" ", ""))   # Google shows app passwords in groups of four
         smtp.send_message(msg)
     print(f"Sent ({len(epub) // 1024} KB).")
+    return True
 
 
 def main():
@@ -371,7 +442,7 @@ def main():
             print(f"This run is for the other half of the year (Irish time is UTC+{offset}); skipping.")
             return 0
     if edition == "paper":
-        built = paper_edition(now, opt("--news"), opt("--ai-news"))
+        built = paper_edition(now, opt("--news"), opt("--ai-news"), opt("--state"))
     elif edition == "ai":
         built = ai_edition(now)
     else:
@@ -384,8 +455,10 @@ def main():
     if opt("--out"):
         Path(opt("--out")).write_bytes(epub)
         print(f"Wrote {opt('--out')} ({len(epub) // 1024} KB).")
-    else:
-        send(title, epub)
+    elif send(title, epub) and edition == "paper":
+        later = next((ss for n, ss in sections if n == LATER_SECTION), [])
+        if later and not opt("--state"):
+            clear_later({s["id"] for s in later})
     return 0
 
 
