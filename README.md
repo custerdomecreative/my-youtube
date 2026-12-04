@@ -195,3 +195,11 @@ To change the theme list, edit `THEMES` in `site/cp-suggest.js`.
 - Results you've paid for are kept until you apply or discard them, even if the
   page reloads.
 - To switch the feature off, remove `cp-suggest.js` and its `<script>` tag.
+
+## Kindle editions
+
+`scripts/kindle.py` (run by `.github/workflows/kindle.yml`) emails ebooks to the Kindle:
+Today's paper every morning around 7am Irish time, and the week's AI posts on Saturdays
+around 8am. Run **Actions → Send to Kindle → Run workflow** to send one now. Needs the
+`GMAIL_USER`, `GMAIL_APP_PASSWORD` (a Google app password) and `KINDLE_EMAIL` secrets; the
+sending address must be on Amazon's approved list. Logs show counts only.

@@ -1,0 +1,316 @@
+"""Send The Margin to the Kindle as an ebook (EPUB), by email.
+
+    python scripts/kindle.py paper    Today's paper: the same stories, in the same order, as the front page
+    python scripts/kindle.py ai       The last 7 days of posts from the AI feeds (ai-feeds.json)
+
+Options:
+    --out FILE         write the EPUB to FILE instead of emailing it (for testing)
+    --news FILE        read the encrypted news from FILE instead of the published site
+    --local-hour H     only run if this scheduled run was meant for H o'clock in Ireland (see kindle.yml)
+
+Secrets (environment): NEWS_PASSWORD for the paper; GMAIL_USER, GMAIL_APP_PASSWORD and KINDLE_EMAIL to send.
+Without the email secrets it says so and stops, without failing.
+
+The repository and its job logs are public, so this prints counts only: never headlines or article text.
+"""
+import base64
+import html
+import json
+import os
+import re
+import smtplib
+import sys
+import uuid
+import zipfile
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from io import BytesIO
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parent.parent
+PUBLISHED = "https://custerdomecreative.github.io/my-youtube/"
+IRELAND = ZoneInfo("Europe/Dublin")
+AI_DAYS = 7
+
+# ---------- Today's paper: the same rules as site/paper.js ----------
+PAPER_HOURS = 24
+NEWS_SOURCES = {"RTÉ News", "BBC World", "NYT"}
+WANTED_SPORT = re.compile(r"\b(rugby|six nations|munster|leinster|ulster|connacht|urc|champions cup|british and irish lions|all blacks|springboks|football|premier league|champions league|europa league|fa cup|league cup|carabao cup|world cup|league of ireland|women's super league|arsenal|aston villa|celtic|chelsea|everton|liverpool|manchester (city|united)|man (city|utd|united)|newcastle united|tottenham|spurs|west ham)\b", re.I)
+OTHER_SPORT = re.compile(r"\b(cricket|ashes|test match|ipl|golf|tennis|f1|formula (1|one)|snooker|darts|boxing|ufc|cycling|athletics|nfl|nba|mlb|nhl)\b", re.I)
+TOPICS = [
+    lambda s: s.get("rank") == 0 and s["source"] in NEWS_SOURCES,
+    lambda s: re.search(r"\b(Trump|White House|Congress(ional)?|Senate|Senators?|House (Republicans|Democrats|Speaker)|Speaker Johnson|Republicans?|Democrats?|GOP|Supreme Court|Pentagon|State Department|Secretary of State|Rubio|Vance|Hegseth|Oval Office|Capitol Hill|US (president|administration|government|military|troops|tariffs?|sanctions|envoy|foreign policy)|Washington's|tariffs?)\b", text_of(s)),
+    lambda s: re.search(r"\b(AI|A\.I\.|artificial intelligence|OpenAI|Anthropic|ChatGPT|Gemini|DeepMind|chatbots?|large language models?|LLMs?|Nvidia|machine learning|data cent(re|er)s?)\b", text_of(s)),
+    lambda s: re.search(r"\b(Israel(i|is)?|Gaza|Hamas|Hezbollah|West Bank|Netanyahu|IDF|Iran(ian)?|Tehran|Houthis?|Yemen|Syria(n)?|Lebanon|Lebanese|Middle East)\b", text_of(s)),
+    lambda s: s["source"] == "VGC",
+]
+
+
+def text_of(s):
+    return f"{s.get('title', '')} {s.get('summary') or ''}"
+
+
+def published(s):
+    try:
+        return datetime.fromisoformat(s["published"].replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+def todays_paper(stories, now):
+    def in_window(s):
+        p = published(s)
+        return p is None or now - p < timedelta(hours=PAPER_HOURS)
+    recent = sorted((s for s in stories if in_window(s)), key=lambda s: s.get("published") or "", reverse=True)
+    news = [s for s in recent if s["source"] in NEWS_SOURCES]
+    sport = next((s for s in recent if s["source"] == "BBC Sport" and WANTED_SPORT.search(text_of(s))
+                  and not (OTHER_SPORT.search(text_of(s)) and not re.search(r"\b(rugby|football)\b", text_of(s), re.I))), None)
+    games = next((s for s in recent if s["source"] == "VGC" and not re.search("walkthrough", text_of(s), re.I)), None)
+    paper = news + [s for s in (sport, games) if s]
+    priority = lambda s: next((i for i, f in enumerate(TOPICS) if f(s)), len(TOPICS))
+    # Newest first within each group: sort by time, then (stably) by group.
+    return sorted(sorted(paper, key=lambda s: s.get("published") or "", reverse=True), key=priority)
+
+
+def decrypt(enc, password):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    b = base64.b64decode
+    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=b(enc["salt"]),
+                     iterations=enc["iterations"]).derive(password.encode())
+    return json.loads(AESGCM(key).decrypt(b(enc["iv"]), b(enc["data"]), None))
+
+
+# ---------- The ebook ----------
+XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
+
+
+def esc(t):
+    return html.escape(XML_BAD.sub("", str(t)), quote=True)
+
+
+def runs_html(rs):
+    out = []
+    for text, style in rs:
+        t = esc(text)
+        if style == "c":
+            t = f"<code>{t}</code>"
+        if "i" in style:
+            t = f"<i>{t}</i>"
+        if "b" in style:
+            t = f"<b>{t}</b>"
+        out.append(t)
+    return "".join(out)
+
+
+def blocks_html(blocks):
+    out, open_list = [], None
+    for b in blocks:
+        kind = "ol" if isinstance(b, dict) and "li" in b and "n" in b else "ul" if isinstance(b, dict) and "li" in b else None
+        if open_list and kind != open_list:
+            out.append(f"</{open_list}>")
+            open_list = None
+        if kind and not open_list:
+            out.append(f"<{kind}>")
+            open_list = kind
+        if isinstance(b, str):
+            out.append(f"<p>{esc(b)}</p>")
+        elif "li" in b:
+            out.append(f"<li>{runs_html(b['li'])}</li>")
+        elif "p" in b:
+            out.append(f"<p>{runs_html(b['p'])}</p>")
+        elif "h" in b:
+            out.append(f"<h3>{esc(b['h'])}</h3>")
+        # Images are left out: the Kindle can't fetch them, and they'd only leave gaps.
+    if open_list:
+        out.append(f"</{open_list}>")
+    return "\n".join(out)
+
+
+def story_html(s):
+    when = published(s)
+    meta = s["source"] + (f" · {when.astimezone(IRELAND):%a %-d %b, %H:%M}" if when else "")
+    if s.get("author"):
+        meta = f"{s['author']} · {meta}"
+    body = blocks_html(s.get("text") or [])
+    if not body:   # no full text for this one: the summary and a link
+        body = (f"<p>{esc(s['summary'])}</p>" if s.get("summary") else "") + "<p><i>Only a summary was available.</i></p>"
+    link = f'<p class="link">{esc(s.get("link", ""))}</p>' if s.get("link") else ""
+    return f'<h1>{esc(s["title"])}</h1>\n<p class="meta">{esc(meta)}</p>\n{body}\n{link}'
+
+
+CSS = """body { font-family: serif; line-height: 1.45; }
+h1 { font-size: 1.4em; margin: 0 0 0.3em; }
+h2 { font-size: 1.6em; }
+h3 { font-size: 1.1em; margin-top: 1.2em; }
+p.meta { font-size: 0.85em; color: #555; margin: 0 0 1.2em; }
+p.link { font-size: 0.75em; color: #555; margin-top: 1.5em; word-wrap: break-word; }
+code { font-family: monospace; font-size: 0.9em; }"""
+
+
+def page(title, body):
+    return ('<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
+            '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">\n'
+            f'<head><meta charset="utf-8"/><title>{esc(title)}</title><link rel="stylesheet" href="style.css"/></head>\n'
+            f"<body>\n{body}\n</body></html>")
+
+
+def make_epub(title, sections):
+    """sections: [(heading or None, [story, ...]), ...]. Returns the EPUB's bytes."""
+    book_id = f"urn:uuid:{uuid.uuid4()}"
+    chapters, toc = [], []    # chapters: (file, title, xhtml); toc: (heading, [(file, label), ...])
+    for heading, stories in sections:
+        entries = []
+        for s in stories:
+            name = f"s{len(chapters) + 1:03d}.xhtml"
+            chapters.append((name, s["title"], page(s["title"], story_html(s))))
+            label = s["title"] if heading else f"{s['title']} ({s['source']})"
+            entries.append((name, label))
+        toc.append((heading, entries))
+
+    def nav_items(fmt_item, fmt_group):
+        out = []
+        for heading, entries in toc:
+            items = "".join(fmt_item(f, l) for f, l in entries)
+            out.append(fmt_group(heading, entries, items) if heading else items)
+        return "".join(out)
+
+    nav_body = '<nav epub:type="toc" id="toc"><h2>Contents</h2><ol>' + nav_items(
+        lambda f, l: f'<li><a href="{f}">{esc(l)}</a></li>',
+        lambda h, e, items: f'<li><a href="{e[0][0]}">{esc(h)}</a><ol>{items}</ol></li>') + "</ol></nav>"
+    point = [0]
+
+    def nav_point(f, l, children=""):
+        point[0] += 1
+        return (f'<navPoint id="n{point[0]}" playOrder="{point[0]}"><navLabel><text>{esc(l)}</text></navLabel>'
+                f'<content src="{f}"/>{children}</navPoint>')
+    ncx_points = "".join(
+        nav_point(entries[0][0], heading, "".join(nav_point(f, l) for f, l in entries)) if heading
+        else "".join(nav_point(f, l) for f, l in entries)
+        for heading, entries in toc if entries)
+    ncx = ('<?xml version="1.0" encoding="utf-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">'
+           f'<head><meta name="dtb:uid" content="{book_id}"/></head><docTitle><text>{esc(title)}</text></docTitle>'
+           f"<navMap>{ncx_points}</navMap></ncx>")
+    modified = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    manifest = "".join(f'<item id="c{i}" href="{f}" media-type="application/xhtml+xml"/>' for i, (f, _, _) in enumerate(chapters))
+    spine = "".join(f'<itemref idref="c{i}"/>' for i in range(len(chapters)))
+    opf = ('<?xml version="1.0" encoding="utf-8"?>\n'
+           '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
+           '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+           f'<dc:identifier id="id">{book_id}</dc:identifier><dc:title>{esc(title)}</dc:title>'
+           f'<dc:language>en</dc:language><dc:creator>The Margin</dc:creator>'
+           f'<meta property="dcterms:modified">{modified}</meta></metadata>'
+           '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+           '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'
+           f'<item id="css" href="style.css" media-type="text/css"/>{manifest}</manifest>'
+           f'<spine toc="ncx"><itemref idref="nav"/>{spine}</spine></package>')
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" '
+                   'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+                   '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+                   compress_type=zipfile.ZIP_DEFLATED)
+        files = {"content.opf": opf, "toc.ncx": ncx, "style.css": CSS, "nav.xhtml": page("Contents", nav_body)}
+        files.update({f: x for f, _, x in chapters})
+        for name, data in files.items():
+            z.writestr(f"OEBPS/{name}", data, compress_type=zipfile.ZIP_DEFLATED)
+    return buf.getvalue()
+
+
+# ---------- The two editions ----------
+def paper_edition(now, news_file=None):
+    password = os.environ.get("NEWS_PASSWORD", "")
+    if not password:
+        print("NEWS_PASSWORD secret not set; can't open the news.")
+        return None
+    if news_file:
+        enc = json.loads(Path(news_file).read_text())
+    else:
+        import requests
+        resp = requests.get(f"{PUBLISHED}news.enc.json", params={"t": int(now.timestamp())}, timeout=30)
+        resp.raise_for_status()
+        enc = resp.json()
+    stories = todays_paper(decrypt(enc, password)["stories"], now)
+    print(f"Today's paper: {len(stories)} stories, {sum(1 for s in stories if s.get('text'))} with full text.")
+    if not stories:
+        return None
+    local = now.astimezone(IRELAND)
+    return f"The Margin, {local:%a %-d %b %Y}", [(None, stories)]
+
+
+def ai_edition(now):
+    sys.argv = [sys.argv[0], "ai"]           # fetch_news reads its section from the command line
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import fetch_news
+    fetch_news.CACHE.mkdir(parents=True, exist_ok=True)
+    cutoff, budget = now - timedelta(days=AI_DAYS), [60]
+    sections = []
+    for source in json.loads(fetch_news.FEEDS_FILE.read_text()):
+        try:
+            found, status = fetch_news.collect(source, cutoff, budget)
+        except Exception as exc:
+            print(f"{source['name']}: ERROR {type(exc).__name__}")
+            continue
+        print(f"{source['name']}: {len(found)} posts, {status['fulltext']} with full text")
+        if found:
+            sections.append((source["name"], sorted(found, key=lambda s: s.get("published") or "")))
+    if not sections:
+        return None
+    local = now.astimezone(IRELAND)
+    return f"AI reading, week to {local:%-d %b %Y}", sections
+
+
+def send(title, epub):
+    user, password, kindle = (os.environ.get(k, "") for k in ("GMAIL_USER", "GMAIL_APP_PASSWORD", "KINDLE_EMAIL"))
+    if not (user and password and kindle):
+        print("GMAIL_USER, GMAIL_APP_PASSWORD or KINDLE_EMAIL secret not set; not sending.")
+        return
+    msg = EmailMessage()
+    msg["From"], msg["To"], msg["Subject"] = user, kindle, title
+    msg.set_content(f"{title}, from The Margin.")
+    filename = re.sub(r"[^A-Za-z0-9 ,.-]+", "", title).strip() + ".epub"
+    msg.add_attachment(epub, maintype="application", subtype="epub+zip", filename=filename)
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
+        smtp.login(user, password)
+        smtp.send_message(msg)
+    print(f"Sent ({len(epub) // 1024} KB).")
+
+
+def main():
+    args = sys.argv[1:]
+    edition = args[0] if args else ""
+    opt = lambda name: args[args.index(name) + 1] if name in args else None
+    now = datetime.now(timezone.utc)
+    # GitHub schedules run in UTC, so each edition has two runs an hour apart; only the one that falls at the
+    # right Irish hour (winter or summer time) goes ahead.
+    hour, schedule = opt("--local-hour"), os.environ.get("SCHEDULE", "")
+    if hour and schedule:
+        utc_hour = int(schedule.split()[1])
+        offset = int(now.astimezone(IRELAND).utcoffset().total_seconds() // 3600)
+        if (utc_hour + offset) % 24 != int(hour):
+            print(f"This run is for the other half of the year (Irish time is UTC+{offset}); skipping.")
+            return 0
+    if edition == "paper":
+        built = paper_edition(now, opt("--news"))
+    elif edition == "ai":
+        built = ai_edition(now)
+    else:
+        sys.exit("Say which edition: paper or ai")
+    if not built:
+        print("Nothing to send.")
+        return 0
+    title, sections = built
+    epub = make_epub(title, sections)
+    if opt("--out"):
+        Path(opt("--out")).write_bytes(epub)
+        print(f"Wrote {opt('--out')} ({len(epub) // 1024} KB).")
+    else:
+        send(title, epub)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
