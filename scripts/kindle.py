@@ -274,7 +274,7 @@ def send(title, epub):
     filename = re.sub(r"[^A-Za-z0-9 ,.-]+", "", title).strip() + ".epub"
     msg.add_attachment(epub, maintype="application", subtype="epub+zip", filename=filename)
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
-        smtp.login(user, password)
+        smtp.login(user, password.replace(" ", ""))   # Google shows app passwords in groups of four
         smtp.send_message(msg)
     print(f"Sent ({len(epub) // 1024} KB).")
 
