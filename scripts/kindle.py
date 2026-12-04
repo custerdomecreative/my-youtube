@@ -1,11 +1,13 @@
 """Send The Margin to the Kindle as an ebook (EPUB), by email.
 
-    python scripts/kindle.py paper    Today's paper: the same stories, in the same order, as the front page
+    python scripts/kindle.py paper    Today's paper: the same stories, in the same order, as the front page,
+                                      plus one or two of the day's posts from the AI feeds
     python scripts/kindle.py ai       The last 7 days of posts from the AI feeds (ai-feeds.json)
 
 Options:
     --out FILE         write the EPUB to FILE instead of emailing it (for testing)
     --news FILE        read the encrypted news from FILE instead of the published site
+    --ai-news FILE     the same for the AI desk's news
     --local-hour H     only run if this scheduled run was meant for H o'clock in Ireland (see kindle.yml)
 
 Secrets (environment): NEWS_PASSWORD for the paper; GMAIL_USER, GMAIL_APP_PASSWORD and KINDLE_EMAIL to send.
@@ -49,6 +51,8 @@ TOPICS = [
 
 PAPER_SECTIONS = [("The New York Times", {"NYT"}), ("BBC World", {"BBC World"}), ("RTÉ News", {"RTÉ News"}),
                   ("Sport", {"BBC Sport"}), ("Games", {"VGC"})]
+AI_SECTION = "From the AI desk"
+AI_PER_PAPER = 2      # newest AI-feed posts in each morning's paper, from different publications
 
 
 def text_of(s):
@@ -158,7 +162,8 @@ def story_html(s):
     if not body:   # no full text for this one: the summary and a link
         body = (f"<p>{esc(s['summary'])}</p>" if s.get("summary") else "") + "<p><i>Only a summary was available.</i></p>"
     link = f'<p class="link">{esc(s.get("link", ""))}</p>' if s.get("link") else ""
-    return f'<h1>{esc(s["title"])}</h1>\n<p class="meta">{esc(meta)}</p>\n{body}\n{link}'
+    back = '<p class="back"><a href="front.xhtml">Back to the front page</a></p>'
+    return f'<h1>{esc(s["title"])}</h1>\n<p class="meta">{esc(meta)}</p>\n{body}\n{link}\n{back}'
 
 
 CSS = """body { font-family: serif; line-height: 1.45; }
@@ -168,6 +173,8 @@ h3 { font-size: 1.1em; margin-top: 1.2em; }
 p.meta { font-size: 0.85em; color: #555; margin: 0 0 1.2em; }
 p.link { font-size: 0.75em; color: #555; margin-top: 1.5em; word-wrap: break-word; }
 p.front { margin: 0 0 0.9em; }
+p.back { font-size: 0.85em; margin-top: 1em; }
+p.sources { margin: 0 0 1.4em; }
 span.meta { font-size: 0.85em; color: #555; }
 code { font-family: monospace; font-size: 0.9em; }"""
 
@@ -201,14 +208,21 @@ def make_epub(title, sections):
 
     # A front page: every headline with a line of summary and its reading time, linked to the story.
     front = [f"<h2>{esc(title)}</h2>"]
+    # First, the list of sections, each a link down to its headlines on this page.
+    named = [(i, h, ss) for i, (h, ss) in enumerate(sections) if h and ss]
+    if len(named) > 1:
+        front.append('<p class="sources">' + "<br/>".join(
+            f'<a href="#sec{i}"><b>{esc(h)}</b></a> <span class="meta">· {len(ss)} '
+            f'{"story" if len(ss) == 1 else "stories"} · {sum(minutes(s) or 0 for s in ss)} min</span>'
+            for i, h, ss in named) + "</p>")
     files = iter(f for f, _, _ in chapters)
-    for heading, stories in sections:
+    for i, (heading, stories) in enumerate(sections):
         if heading:
-            front.append(f"<h3>{esc(heading)}</h3>")
+            front.append(f'<h3 id="sec{i}">{esc(heading)}</h3>')
         for s in stories:
             f = next(files)
             mins = f" · {minutes(s)} min" if minutes(s) else ""
-            src = "" if heading else f"{esc(s['source'])} · "
+            src = f"{esc(s['source'])} · " if heading in (None, AI_SECTION) else ""
             summary = (s.get("summary") or "").strip()
             summary = summary[:180].rsplit(" ", 1)[0] + "…" if len(summary) > 180 else summary
             front.append(f'<p class="front"><a href="{f}"><b>{esc(s["title"])}</b></a><br/>'
@@ -260,24 +274,46 @@ def make_epub(title, sections):
 
 
 # ---------- The two editions ----------
-def paper_edition(now, news_file=None):
+def ai_picks(now, stories):
+    """The newest AI-feed posts with full text from the last day, one per publication (or the newest from the
+    last two days if nothing came out yesterday)."""
+    def newest(hours):
+        fresh = [s for s in stories if s.get("text") and published(s) and now - published(s) < timedelta(hours=hours)]
+        picks = []
+        for s in sorted(fresh, key=lambda s: s["published"], reverse=True):
+            if s["source"] not in {p["source"] for p in picks}:
+                picks.append(s)
+        return picks
+    return newest(24)[:AI_PER_PAPER] or newest(48)[:1]
+
+
+def load_enc(name, now, local_file=None):
+    if local_file:
+        return json.loads(Path(local_file).read_text())
+    import requests
+    resp = requests.get(f"{PUBLISHED}{name}", params={"t": int(now.timestamp())}, timeout=30)
+    resp.raise_for_status()
+    return resp.json()
+
+
+def paper_edition(now, news_file=None, ai_file=None):
     password = os.environ.get("NEWS_PASSWORD", "")
     if not password:
         print("NEWS_PASSWORD secret not set; can't open the news.")
         return None
-    if news_file:
-        enc = json.loads(Path(news_file).read_text())
-    else:
-        import requests
-        resp = requests.get(f"{PUBLISHED}news.enc.json", params={"t": int(now.timestamp())}, timeout=30)
-        resp.raise_for_status()
-        enc = resp.json()
-    stories = todays_paper(decrypt(enc, password)["stories"], now)
+    stories = todays_paper(decrypt(load_enc("news.enc.json", now, news_file), password)["stories"], now)
     print(f"Today's paper: {len(stories)} stories, {sum(1 for s in stories if s.get('text'))} with full text.")
     if not stories:
         return None
     # One section per paper, each led by its top story and then in the usual topic order.
     sections = [(name, [s for s in stories if s["source"] in sources]) for name, sources in PAPER_SECTIONS]
+    try:   # a small AI section after the news, before sport and games
+        ai = ai_picks(now, decrypt(load_enc("ai-news.enc.json", now, ai_file), password)["stories"])
+    except Exception as exc:
+        print(f"AI desk: ERROR {type(exc).__name__}")
+        ai = []
+    print(f"AI desk: {len(ai)} stories.")
+    sections.insert(3, (AI_SECTION, ai))
     local = now.astimezone(IRELAND)
     return f"The Margin, {local:%a %-d %b %Y}", [(n, ss) for n, ss in sections if ss]
 
@@ -335,7 +371,7 @@ def main():
             print(f"This run is for the other half of the year (Irish time is UTC+{offset}); skipping.")
             return 0
     if edition == "paper":
-        built = paper_edition(now, opt("--news"))
+        built = paper_edition(now, opt("--news"), opt("--ai-news"))
     elif edition == "ai":
         built = ai_edition(now)
     else:
