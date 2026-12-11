@@ -31,7 +31,8 @@
   }
   .channel-row span { color: var(--muted); font-weight: 400; font-size: 14px; white-space: nowrap; }
   .back { display: inline-block; color: var(--muted); text-decoration: none; font-size: 14px; margin-bottom: 6px; }
-  #p-channels h2 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  #p-channels h2, #p-lectures h2 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  #p-lectures .lede { color: var(--muted); font-size: 15px; margin: 0 0 14px; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 18px; }
   .controls input[type=search], .controls select {
     font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 999px;
@@ -49,7 +50,7 @@
     <h1>Watch</h1>
     <div class="updated" id="updated"></div>
   </header>
-  <nav class="switch sub" id="watch-switch" aria-label="Watch"><a href="watch.html" data-tab="list" aria-current="page">Watch list</a><a href="watch.html#channels" data-tab="channels">Channels</a></nav>
+  <nav class="switch sub" id="watch-switch" aria-label="Watch"><a href="watch.html" data-tab="list" aria-current="page">Watch list</a><a href="watch.html#channels" data-tab="channels">Channels</a><a href="watch.html#lectures" data-tab="lectures">Lectures</a></nav>
   <section id="p-list">
   <div class="toolbar">
     <div class="tabs" role="group" aria-label="View">
@@ -66,12 +67,14 @@
   <main class="list" id="list"></main>
   </section>
   <section id="p-channels" hidden><main id="channels-main"></main></section>
+  <section id="p-lectures" hidden><main id="lectures-main"></main></section>
 </div>
 
 <script src="player.js"></script>
 <script src="search-config.js"></script>
 <script src="search.js"></script>
 <script src="channels.js"></script>
+<script src="lectures.js"></script>
 <script>
   // Everything here is stored on this device only. (The AI videos live on the AI desk, ai.html.)
   const KEYS = { watched: "watched-v1", later: "later-v1", channel: "channel-v1" };
@@ -277,25 +280,25 @@
     if (play) play.click();
   }
 
-  // Watch list and Channels are two tabs of this page. #channels (or #channels/<id>) is the Channels tab;
-  // the other tab's players are cleared when you switch, so nothing keeps playing out of sight.
-  const onChannels = () => /^#channels(\/|$)/.test(location.hash);
+  // Watch list, Channels and Lectures are three tabs of this page. #channels (or #channels/<id>) is the
+  // Channels tab and #lectures the Lectures tab; the other tabs' players are cleared when you switch,
+  // so nothing keeps playing out of sight.
+  const currentTab = () => /^#channels(\/|$)/.test(location.hash) ? "channels" : /^#lectures$/.test(location.hash) ? "lectures" : "list";
+  let shownTab = null;
   function showTab() {
-    const ch = onChannels();
-    document.getElementById("p-list").hidden = ch;
-    document.getElementById("p-channels").hidden = !ch;
+    const tab = currentTab();
+    for (const name of ["list", "channels", "lectures"]) document.getElementById(`p-${name}`).hidden = name !== tab;
     document.querySelectorAll("#watch-switch a").forEach(a => {
-      if ((a.dataset.tab === "channels") === ch) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    if (ch) {
-      saveAll();
-      if (loaded) render();
-      Channels.route();
-    } else {
-      saveAll();
-      document.getElementById("channels-main").replaceChildren();
-      document.title = "Watch · The Margin";
-    }
+    saveAll();
+    if (tab !== "channels") document.getElementById("channels-main").replaceChildren();
+    if (tab !== "lectures") document.getElementById("lectures-main").replaceChildren();
+    if (tab !== "list" && loaded) render();   // stops any Watch list player
+    if (tab === "channels") Channels.route();
+    else if (tab === "lectures") { if (shownTab !== "lectures") Lectures.show(); }
+    else document.title = "Watch · The Margin";
+    shownTab = tab;
   }
   window.addEventListener("hashchange", showTab);
   document.querySelector('#watch-switch a[data-tab="list"]').addEventListener("click", e => {
