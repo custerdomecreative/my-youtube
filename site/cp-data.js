@@ -176,6 +176,35 @@
     saveSource(src);
     return h;
   }
+  // A voice note (from the iPhone Shortcut) attached to a highlight. A note made of nothing but a marker
+  // typed on the Kindle ("v") is replaced; a real typed note is kept and the voice note goes under it.
+  // It counts as Aaron's own note, so a Kindle re-import never replaces it. Undo puts back what was there.
+  const isMarkerNote = t => /^\s*(v|vn|voice|🎤|🎙️?)\s*\.?\s*$/i.test(String(t || ""));
+  function attachVoice(sourceId, hid, { noteId, text, raw, at }) {
+    const src = sources[sourceId], h = src && src.highlights.find(x => x.id === hid);
+    if (!h) return null;
+    if (h.voice && h.voice.id === noteId) return h;
+    if (h.voice) detachVoice(sourceId, hid, true);
+    const prev = { note: h.note || "", ...(h.noteEdited ? { edited: true } : {}) };
+    const keep = h.note && !isMarkerNote(h.note) ? h.note : "";
+    h.note = keep ? `${keep}\n\n${text}` : text;
+    h.noteEdited = true;
+    h.voice = { id: noteId, raw: raw || "", at: at || null, prev };
+    h.updated = nowIso();
+    saveSource(src);
+    return h;
+  }
+  function detachVoice(sourceId, hid, quiet) {
+    const src = sources[sourceId], h = src && src.highlights.find(x => x.id === hid);
+    if (!h || !h.voice) return null;
+    const prev = h.voice.prev || { note: "" };
+    h.note = prev.note || "";
+    if (prev.edited) h.noteEdited = true; else delete h.noteEdited;
+    delete h.voice;
+    h.updated = nowIso();
+    if (!quiet) saveSource(src);
+    return h;
+  }
   function deleteHighlight(sourceId, hid) {
     const src = sources[sourceId], h = src && src.highlights.find(x => x.id === hid);
     if (!h) return;
@@ -375,7 +404,7 @@
   function canonSource(s) {
     const hl = s.highlights.map(h => ({
       id: h.id, text: h.text, note: h.note || "", tags: h.tags || [], location: h.location ?? null, page: h.page ?? null,
-      via: h.via || "manual", favourite: !!h.favourite, ...(h.edited ? { edited: true } : {}), ...(h.noteEdited ? { noteEdited: true } : {}), ...(h.noteOriginal ? { noteOriginal: h.noteOriginal } : {}), created: h.created, updated: h.updated,
+      via: h.via || "manual", favourite: !!h.favourite, ...(h.edited ? { edited: true } : {}), ...(h.noteEdited ? { noteEdited: true } : {}), ...(h.noteOriginal ? { noteOriginal: h.noteOriginal } : {}), ...(h.voice ? { voice: h.voice } : {}), created: h.created, updated: h.updated,
     })).sort((a, b) => (a.id < b.id ? -1 : 1));
     const deleted = Object.fromEntries(Object.entries(s.deleted || {}).sort(([a], [b]) => (a < b ? -1 : 1)));
     return { id: s.id, kind: s.kind, title: s.title, author: s.author || "", ...(s.titleEdited ? { titleEdited: true } : {}), cover: s.cover ?? null, url: s.url ?? null, added: s.added, updated: s.updated, highlights: hl, deleted };
@@ -432,6 +461,24 @@
     const res = await gh(path, {}, true);
     if (!res.ok) fail(res);
     return JSON.parse(await res.text());
+  }
+
+  // Plain files in the private repository (the voice-note inbox and voice.json use these).
+  async function getText(path) {
+    const res = await gh(path, {}, true);
+    if (!res.ok) fail(res);
+    return res.text();
+  }
+  async function putFile(path, text, sha, message) {
+    const res = await gh(path, { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: message || "Commonplace sync", content: toB64(text), ...(sha ? { sha } : {}) }) });
+    if (res.status === 409 || res.status === 422) return { conflict: true };
+    if (!res.ok) fail(res);
+    return { sha: (await res.json()).content.sha };
+  }
+  async function deleteFile(path, sha, message) {
+    const res = await gh(path, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: message || "Commonplace sync", sha }) });
+    return res.ok || res.status === 404;
   }
 
   async function pull() {
@@ -618,7 +665,7 @@
   return {
     THOUGHTS_ID, DAILY_MAX, hasToken: () => !!token(), init, sync, onChange, onStatus, getStatus, pendingCount,
     // sources and highlights
-    allSources, getSource, ensureSource, saveSource, updateSource, bulkTag, tidyTitles, cleanTitle, cleanAuthor, makeHighlight, addHighlight, updateHighlight, setTidiedNote, deleteHighlight, setCover, findHighlight,
+    allSources, getSource, ensureSource, saveSource, attachVoice, detachVoice, isMarkerNote, updateSource, bulkTag, tidyTitles, cleanTitle, cleanAuthor, makeHighlight, addHighlight, updateHighlight, setTidiedNote, deleteHighlight, setCover, findHighlight,
     allHighlights, allTags, lastHighlighted, sortedHighlights, hasHighlightData, search,
     // review
     getReview, reviewAction, undoReview, restoreToReview, dailyQueue, reviewedToday, pickDaily, nextReview,
@@ -627,6 +674,7 @@
     // covers
     findCover, coverCandidates, fillCovers,
     // pure helpers (also used by the Kindle importer and tests)
+    repo: { root: ROOT, listDir, getText, putFile, deleteFile },
     sourceIdFor, highlightId, norm, normTag, locRange, mergeSource, mergeReview, canonSource, todayStr, addDays,
     _reset(state) { sources = state.sources || {}; review = state.review || {}; shas = {}; dirty = { sources: [], review: false }; },
   };

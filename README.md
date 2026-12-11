@@ -103,7 +103,7 @@ highlights), **Add** and **Search**.
 **Nothing you highlight or write is ever published.** It lives in the private
 repository `custerdomecreative/my-youtube-state`, in a `commonplace/` folder
 (one file per book or article under `commonplace/sources/`, plus
-`commonplace/review.json`), and in this device's storage so the page opens
+`commonplace/review.json`, and `commonplace/voice.json` for voice notes), and in this device's storage so the page opens
 instantly and keeps working offline (changes made offline are sent later). It
 uses the same device-only token as Sync, so a device that has Sync set up
 already has this. A device without one shows "Commonplace needs sync set up"
@@ -155,6 +155,52 @@ page saves with its own.
 
 The page opens with your words in the box; tap **Save**. They're filed under
 "My thoughts".
+
+### Voice notes while reading on the Kindle (iPhone / Apple Watch)
+
+Highlight on the Kindle as usual, then speak your thought into a **Voice note**
+Shortcut (Action Button, Back Tap, Siri or the Watch). Nothing opens: the
+Shortcut saves the words as a text file in the private repository
+(`commonplace/inbox/<time>.txt`) through the GitHub API. Next time Commonplace
+syncs (`site/cp-voice.js`):
+
+- Claude tidies each note into a short note in your voice (filler, false starts
+  and a spoken quote of the passage removed, nothing added). What you said is
+  kept under "What you said".
+- It's matched to its Kindle highlight once that's imported. It attaches on its
+  own only when the evidence is plain: you started by quoting the passage; the
+  highlight's own Kindle time (My Clippings.txt) is within a few minutes before
+  you spoke; the "v" notes you typed on the Kindle line up one for one with the
+  voice notes, in reading order; or Claude is sure *and* the book and timing
+  agree. Otherwise it waits in the **Inbox** tab with the two or three likeliest
+  passages to tap (or "Keep as a thought"). Every automatic match is listed under
+  "Matched" with a **Wrong passage** button.
+- The note becomes the highlight's note (a "v" marker is replaced; a real typed
+  note is kept above it). A Kindle re-import never overwrites it.
+- Without an Anthropic key on the device, notes are kept as spoken and matched
+  by quotes, "v" marks and timing only; a device with the key tidies them later.
+
+Notes are stored in `commonplace/voice.json`; each inbox file is deleted once
+it's safely copied there. The Notebook export from the Kindle app has no
+highlight times, so for that route the "v" marks, the now-reading book (pin
+it), reading position and Claude do the matching.
+
+**Setup** (also in the app: Inbox → Set up the Voice note Shortcut):
+
+1. github.com → Settings → Developer settings → Fine-grained tokens → Generate.
+   Only select repositories → `my-youtube-state`; Contents: Read and write. This
+   token lives only in the Shortcut; revoke it on GitHub if the phone is lost.
+2. Shortcuts → **+** → name it **Voice note**.
+3. **Dictate Text** (Stop Listening: On Tap).
+4. **Base64 Encode** (input: Dictated Text; Line Breaks: None).
+5. **Format Date** (Current Date; Custom; `yyyyMMdd-HHmmssZ`).
+6. **Get Contents of URL**:
+   `https://api.github.com/repos/custerdomecreative/my-youtube-state/contents/commonplace/inbox/`
+   + *Formatted Date* + `.txt`. Method PUT. Headers `Authorization` =
+   `Bearer <token>`, `Accept` = `application/vnd.github+json`. Request Body JSON:
+   `message` = `Voice note`, `content` = *Base64 Encoded*.
+7. Optional **Show Notification** "Saved". In the shortcut's ⓘ turn on
+   **Show on Apple Watch**; assign it to the Action Button or Back Tap.
 
 ### Physical books (iPhone share sheet)
 

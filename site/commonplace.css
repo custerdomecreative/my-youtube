@@ -152,3 +152,25 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .sg-book summary { cursor: pointer; font-family: var(--serif); font-size: 17px; font-weight: 600; }
 .note-orig { margin: 4px 0 0 15px; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rv-card .note-orig { max-width: 34em; margin-left: auto; margin-right: auto; }
+
+/* Voice notes (Inbox) */
+.voice-banner { display: flex; justify-content: space-between; gap: 12px; align-items: center; text-decoration: none; padding: 11px 14px; margin: 0 0 16px;
+  border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; font-size: 15px; font-weight: 600; }
+.voice-banner span { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.spoken { margin: 6px 0 0 15px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.spoken summary { cursor: pointer; }
+.spoken p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-card .spoken { max-width: 34em; margin-left: auto; margin-right: auto; }
+.hl.voice .lbl { display: block; }
+.voice-picks button { flex-direction: column; align-items: flex-start; text-align: left; }
+.voice-picks button small { margin-left: 0; margin-top: 4px; }
+.voice-picks .passage, .voice-target .passage { font-family: var(--serif); font-size: 15px; line-height: 1.45; margin: 0; }
+.voice-target { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+.voice-target a { text-decoration: none; display: block; }
+.voice-target small { color: var(--muted); }
+.shortcut-help summary { cursor: pointer; font-weight: 600; }
+.shortcut-help ol { padding-left: 20px; font-size: 14px; line-height: 1.5; }
+.shortcut-help li { margin-bottom: 8px; }
+.shortcut-help code { font-size: 12px; overflow-wrap: anywhere; background: var(--bg, transparent); padding: 1px 4px; border-radius: 4px; border: 1px solid var(--line); }
+.hint.attention { color: var(--danger); }
+.voice-target .lbl { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
