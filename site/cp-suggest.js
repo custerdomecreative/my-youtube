@@ -351,5 +351,7 @@ Call the record_tags tool once with every passage's index. If you can't use the 
     input.focus();
   }
 
-  window.CPSuggest = { panel, hasPending, tidyNotes, keyPrompt, hasKey: () => !!get(KEY) };
+  // For cp-voice.js: the same Anthropic call, reply reader, key and model choice.
+  const api = { request, toolList, model, key: () => get(KEY) };
+  window.CPSuggest = { panel, hasPending, tidyNotes, keyPrompt, hasKey: () => !!get(KEY), api };
 })();

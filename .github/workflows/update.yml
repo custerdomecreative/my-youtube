@@ -81,7 +81,7 @@ jobs:
         # Asset URLs get ?v=<commit> so phones fetch new code when it changes.
         run: |
           V="${GITHUB_SHA::8}"
-          sed -i -E "s/(href|src)=\"(style\.css|today\.css|today\.js|news\.css|news-core\.js|paper\.js|channels\.js|lectures\.js|player\.js|sync\.js|toolbar\.js|updater\.js|search\.js|search-config\.js|commonplace\.css|commonplace\.js|cp-data\.js|cp-kindle\.js|cp-suggest\.js|datacache\.js)\"/\1=\"\2?v=$V\"/g; s/__BUILD__/$V/" site/*.html
+          sed -i -E "s/(href|src)=\"(style\.css|today\.css|today\.js|news\.css|news-core\.js|paper\.js|channels\.js|lectures\.js|player\.js|sync\.js|toolbar\.js|updater\.js|search\.js|search-config\.js|commonplace\.css|commonplace\.js|cp-data\.js|cp-kindle\.js|cp-suggest\.js|cp-voice\.js|datacache\.js)\"/\1=\"\2?v=$V\"/g; s/__BUILD__/$V/" site/*.html
           printf '{"build":"%s"}' "$V" > site/version.json
           # data.json: a short hash per data file, so devices only re-download what changed (datacache.js).
           python3 -c 'import hashlib,json,os; print(json.dumps({f: hashlib.sha1(open("site/"+f,"rb").read()).hexdigest()[:12] for f in ["news.enc.json","ai-news.enc.json","videos.json","ai-videos.json"] if os.path.exists("site/"+f)}))' > site/data.json

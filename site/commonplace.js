@@ -52,7 +52,7 @@
     document.querySelectorAll("#views .tab").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === tab)));
     main.replaceChildren();
     if (!CP.hasToken()) return main.append(setupView());
-    const views = { review: reviewView, library: libraryView, add: addView, search: searchView, import: importView };
+    const views = { review: reviewView, library: libraryView, add: addView, search: searchView, import: importView, inbox: inboxView };
     main.append((views[route.name] || reviewView)(route));
   }
   document.querySelectorAll("#views .tab").forEach(b => b.addEventListener("click", () => { if (location.hash === "#" + b.dataset.view) render(); else go(b.dataset.view); }));
@@ -65,10 +65,11 @@
     redrawTimer = setTimeout(() => {
       const name = parseRoute().name;
       if (ui.editors > 0 || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) return;
-      if (name === "library" || name === "review" || name === "search") render();
+      if (name === "library" || name === "review" || name === "search" || name === "inbox") render();
     }, 300);
   });
   CP.onStatus(s => {
+    if (s.state === "synced" && window.CPVoice) CPVoice.run();   // pick up voice notes from the Shortcut
     const b = $("sync-status");
     b.textContent = s.text;
     b.classList.toggle("attention", s.state === "setup" || s.state === "error");
@@ -159,8 +160,9 @@
       card.append(el("div", { class: "hl-top" }, el("p", { class: "passage" }, markText(h.text, opts.terms)), starButton(src.id, h.id)));
       if (h.note) card.append(el("div", { class: "note" }, markText(h.note, opts.terms)));
       if (h.note && h.noteOriginal && h.noteOriginal !== h.note) card.append(el("div", { class: "note-orig", text: "Typed on Kindle: " + h.noteOriginal }));
+      if (h.voice && h.voice.raw) card.append(spokenEl(h.voice.raw));
       if (h.tags.length) card.append(el("div", { class: "tags" }, h.tags.map(t => el("span", { class: "tag", text: t }))));
-      const bits = [h.location, h.page != null ? `p. ${h.page}` : null, VIA[h.via], discarded ? "Not in review" : null].filter(Boolean);
+      const bits = [h.location, h.page != null ? `p. ${h.page}` : null, VIA[h.via], h.voice ? "Voice note" : null, discarded ? "Not in review" : null].filter(Boolean);
       if (bits.length) card.append(el("div", { class: "meta-line", text: bits.join(" · ") }));
       if (editing) card.append(editor(src, h, { onDone: r => { editing = false; if (r.deleted) card.remove(); else draw(); } }));
       else card.append(el("div", { class: "hl-actions" },
@@ -188,6 +190,11 @@
       el("div", { class: "row", style: "justify-content:center" }, el("a", { class: "btn", href: "#library", text: "Open Library" })));
   }
   function reviewView() {
+    const inboxBanner = voiceBanner();
+    if (inboxBanner) { const v = reviewViewInner(); return el("div", {}, inboxBanner, v); }
+    return reviewViewInner();
+  }
+  function reviewViewInner() {
     if (!CP.hasHighlightData()) return emptyState();
     const q = CP.dailyQueue();
     if (!q.pending.length) return doneState(q);
@@ -203,6 +210,7 @@
         el("p", { class: "rv-passage" + (len > 600 ? " xlong" : len > 280 ? " long" : ""), text: cur.text }),
         cur.note && el("div", { class: "note", text: cur.note }),
         cur.note && cur.noteOriginal && cur.noteOriginal !== cur.note && el("div", { class: "note-orig", text: "Typed on Kindle: " + cur.noteOriginal }),
+        cur.voice && cur.voice.raw && spokenEl(cur.voice.raw),
         cur.tags.length > 0 && el("div", { class: "tags" }, cur.tags.map(t => el("span", { class: "tag", text: t }))),
         editing
           ? editor(src, cur, { onDone: r => { if (r.deleted) render(); else drawBody(false); } })
@@ -272,7 +280,7 @@
     if (!src) return el("div", {}, el("a", { class: "back", href: "#library", text: "← Library" }), el("p", { class: "hint", text: "That source isn't in your library yet." }));
     const picker = el("div");
     // Notes typed on the Kindle that haven't been tidied yet, and that Aaron hasn't changed himself.
-    const untidied = src.highlights.filter(h => h.via === "kindle" && h.note && !h.noteOriginal && !h.noteEdited);
+    const untidied = src.highlights.filter(h => h.via === "kindle" && h.note && !h.noteOriginal && !h.noteEdited && !CP.isMarkerNote(h.note));
     const head = el("div", { class: "src-head" }, coverEl(src, "cover big"),
       el("div", {}, el("h2", { text: src.title }),
         el("div", { class: "hint", style: "margin:0", text: [src.author, plural(src.highlights.length, "highlight")].filter(Boolean).join(" · ") }),
@@ -498,6 +506,7 @@
             }
             CPKindle.applyImport(plan, CP);
             CP.fillCovers();
+            if (window.CPVoice) CPVoice.run({ force: true });   // new highlights: match any voice notes waiting for them
             out.replaceChildren(el("div", { class: "panel" }, el("p", { class: "big-num", text: "Saved" }), el("p", { class: "hint", text: "Your notes and tags on existing highlights were left alone." }),
               el("a", { class: "btn primary", href: "#library", text: "Open Library" })));
           } }),
@@ -512,6 +521,135 @@
       el("div", { class: "panel" }, pick), out);
   }
 
+  // ---------- Inbox: voice notes from the iPhone / Apple Watch Shortcut (cp-voice.js) ----------
+  function spokenEl(raw) {
+    return el("details", { class: "spoken" }, el("summary", { text: "What you said" }), el("p", { text: raw }));
+  }
+  const when = iso => { try { return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); } catch (e) { return ""; } };
+  const snippet = (t, n = 220) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t);
+  function updateInboxCount() {
+    const b = $("inbox-count");
+    if (!b || !window.CPVoice) return;
+    const n = CPVoice.openCount();
+    b.hidden = !n; b.textContent = n ? String(n) : "";
+  }
+  if (window.CPVoice) CPVoice.onChange(() => {
+    updateInboxCount();
+    if (parseRoute().name === "inbox" && ui.editors === 0 && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "")) render();
+  });
+  function voiceBanner() {
+    if (!window.CPVoice || !CPVoice.openCount()) return null;
+    const n = CPVoice.openCount();
+    return el("a", { class: "voice-banner", href: "#inbox" }, `${plural(n, "voice note")} to match`, el("span", { text: "Open Inbox →" }));
+  }
+  // Pick any passage: the book he was reading first, newest reading position first, with a filter box.
+  function passageChooser(n, box) {
+    if (box.firstChild) return box.replaceChildren();
+    let q = "";
+    const input = el("input", { type: "search", placeholder: "Find the passage…", "aria-label": "Find the passage", autocomplete: "off" });
+    const listBox = el("div", { class: "picker-list" });
+    const all = CP.allHighlights().filter(({ src, h }) => src.kind !== "thoughts" && (!h.voice || h.voice.id === n.id));
+    const order = x => (x.src.id === n.bookId ? 0 : 1);
+    const draw = () => {
+      const terms = CP.norm(q).split(" ").filter(Boolean);
+      const hits = all.filter(({ src, h }) => !terms.length || terms.every(t => CP.norm(h.text + " " + src.title).includes(t)))
+        .sort((a, b) => order(a) - order(b) || (CP.locRange(b.h.location) || [0])[0] - (CP.locRange(a.h.location) || [0])[0] || (a.h.created < b.h.created ? 1 : -1))
+        .slice(0, 25);
+      listBox.replaceChildren(...hits.map(({ src, h }) => el("button", { type: "button", onclick: () => { CPVoice.choose(n.id, src.id, h.id); toast(`Added to ${src.title}`); } },
+        el("span", { text: snippet(h.text, 160) }), el("small", { text: src.title }))),
+        !hits.length && el("p", { class: "hint", text: "No passages match." }));
+    };
+    input.addEventListener("input", () => { q = input.value; draw(); });
+    draw();
+    box.replaceChildren(el("div", { class: "panel" }, input, listBox));
+    input.focus();
+  }
+  function noteEditor(n, box) {
+    if (box.firstChild) return box.replaceChildren();
+    ui.editors++;
+    const ta = el("textarea", { class: "note-in", rows: "4", value: n.text || n.raw, "aria-label": "Note" });
+    const close = () => { ui.editors = Math.max(0, ui.editors - 1); box.replaceChildren(); };
+    box.replaceChildren(el("div", { class: "panel" }, ta, el("div", { class: "row", style: "margin-top:10px" },
+      el("button", { class: "btn small primary", type: "button", text: "Save", onclick: () => { const v = ta.value.trim(); if (!v) return toast("The note can't be empty."); close(); CPVoice.setText(n.id, v); toast("Saved"); } }),
+      el("button", { class: "btn small", type: "button", text: "Cancel", onclick: close }))));
+    ta.focus();
+  }
+  function voiceCard(n) {
+    const book = n.bookId && CP.getSource(n.bookId);
+    const extra = el("div");
+    const card = el("article", { class: "hl voice" },
+      el("div", { class: "meta-line", style: "margin:0 0 6px", text: [when(n.at), book ? `reading ${book.title}` : null].filter(Boolean).join(" · ") }),
+      el("div", { class: "note", style: "margin-top:0", text: n.text || n.raw }),
+      n.tidied && n.text !== n.raw && spokenEl(n.raw),
+      !n.tidied && el("p", { class: "hint", style: "margin:6px 0 0", text: "As spoken (Claude tidies it when this device has your Anthropic key)." }));
+    if (n.status === "matched") {
+      const f = CP.findHighlight(n.hid);
+      card.append(el("div", { class: "voice-target" }, el("span", { class: "lbl", text: n.how || "Matched" }),
+        f ? el("a", { href: `#library/${encodeURIComponent(f.src.id)}` }, el("p", { class: "passage", text: snippet(f.h.text) }), el("small", { text: f.src.title })) : el("p", { class: "hint", text: "That highlight has gone." })),
+        el("div", { class: "hl-actions" },
+          el("button", { class: "btn small", type: "button", text: "Wrong passage", onclick: () => { CPVoice.unmatch(n.id); toast("Back in the Inbox to match"); } }),
+          el("button", { class: "btn small", type: "button", text: "Edit note", onclick: () => noteEditor(n, extra) })), extra);
+      return card;
+    }
+    const picks = (n.picks || []).map(p => ({ p, f: CP.findHighlight(p.hid) })).filter(x => x.f);
+    card.append(...[
+      el("label", { class: "lbl", text: picks.length ? "Which passage is it about?" : "Waiting for your highlights" }),
+      !picks.length && el("p", { class: "hint", style: "margin-top:0", text: "Import this book's Kindle notes and it'll be matched. Or choose the passage now, or keep it as a thought." }),
+      picks.length > 0 && el("div", { class: "picker-list voice-picks" }, picks.map(({ p, f }) => el("button", { type: "button", onclick: () => { CPVoice.choose(n.id, f.src.id, f.h.id); toast(`Added to ${f.src.title}`); } },
+        el("span", { class: "passage", text: snippet(f.h.text) }), el("small", { text: [f.src.title, p.why].filter(Boolean).join(" · ") })))),
+      el("div", { class: "hl-actions" },
+        el("button", { class: "btn small", type: "button", text: picks.length ? "Another passage…" : "Choose passage…", onclick: () => passageChooser(n, extra) }),
+        el("button", { class: "btn small", type: "button", text: "Keep as a thought", onclick: () => { CPVoice.keepAsThought(n.id); toast("Saved to My thoughts"); } }),
+        el("button", { class: "btn small", type: "button", text: "Edit note", onclick: () => noteEditor(n, extra) }),
+        el("button", { class: "btn small danger", type: "button", text: "Delete", onclick: () => { if (confirm("Delete this voice note?")) { CPVoice.remove(n.id); toast("Deleted"); } } })),
+      extra].filter(Boolean));
+    return card;
+  }
+  function shortcutHelp() {
+    const step = (...kids) => el("li", {}, ...kids);
+    const code = t => el("code", { text: t });
+    return el("details", { class: "panel shortcut-help" }, el("summary", { text: "Set up the Voice note Shortcut (iPhone and Apple Watch)" }),
+      el("p", { class: "hint", text: "One tap, speak, done: nothing opens. The words go straight into your private repository and turn up here." }),
+      el("ol", {},
+        step("On github.com: Settings → Developer settings → Fine-grained tokens → Generate new token. Name it ", code("Voice note"), ". Repository access: Only select repositories → ", code("my-youtube-state"), ". Permissions: Contents → Read and write. Copy the token."),
+        step("Shortcuts app → + → name it ", el("b", { text: "Voice note" }), "."),
+        step("Add ", el("b", { text: "Dictate Text" }), ". Set Stop Listening to ", el("b", { text: "On Tap" }), " (so a pause to think doesn't cut you off)."),
+        step("Add ", el("b", { text: "Base64 Encode" }), " (input: Dictated Text; Line Breaks: None)."),
+        step("Add ", el("b", { text: "Format Date" }), " (date: Current Date; Date Format: Custom; format string ", code("yyyyMMdd-HHmmssZ"), ")."),
+        step("Add ", el("b", { text: "Get Contents of URL" }), ". URL: ", code("https://api.github.com/repos/custerdomecreative/my-youtube-state/contents/commonplace/inbox/"), " then the Formatted Date variable, then ", code(".txt"),
+          ". Method: PUT. Headers: ", code("Authorization"), " = ", code("Bearer "), " followed by your token, and ", code("Accept"), " = ", code("application/vnd.github+json"),
+          ". Request Body: JSON, with ", code("message"), " (Text) = ", code("Voice note"), " and ", code("content"), " (Text) = the Base64 Encoded variable."),
+        step("Optional: add ", el("b", { text: "Show Notification" }), " with ", code("Saved"), "."),
+        step("Tap the ⓘ: turn on ", el("b", { text: "Show on Apple Watch" }), ". Then put it where your thumb is: Settings → Action Button → Shortcut → Voice note, or Settings → Accessibility → Touch → Back Tap → Double Tap → Voice note. On the Watch, add it as a complication or to the Action Button on an Ultra.")),
+      el("p", { class: "hint", text: "Reading tips: highlight on the Kindle as usual and type just “v” as the note to mark where a voice note goes. Starting with a few words of the passage (“‘the general who wins’… I think…”) makes the match certain. Pin the book you're reading (Set as now reading) so notes know which book they're about." }),
+      el("p", { class: "hint", style: "margin-bottom:0", text: "The token lives only in the Shortcut. If your phone is lost, delete it on GitHub (fine-grained tokens) and make a new one." }));
+  }
+  function inboxView() {
+    if (!window.CPVoice) return el("p", { class: "hint", text: "Voice notes are switched off." });
+    const open = CPVoice.list().filter(n => n.status === "open" || n.status === "new");
+    const weekAgo = new Date(Date.now() - 14 * 86400000).toISOString();
+    const matched = CPVoice.list("matched").filter(n => n.at > weekAgo).slice(0, 15);
+    const st = CPVoice.state();
+    const keyBox = el("div");
+    const hasKey = window.CPSuggest && CPSuggest.hasKey();
+    return el("div", {},
+      el("div", { class: "row", style: "justify-content:space-between; margin-bottom:8px" },
+        el("h2", { class: "section", style: "margin:0", text: "Voice notes" }),
+        el("button", { class: "btn small", type: "button", disabled: st.running, text: st.running ? "Checking…" : "Check for new notes", onclick: () => { CPVoice.run({ force: true }); render(); } })),
+      el("p", { class: "hint", text: "Thoughts you speak into the Voice note Shortcut while reading. Each one is tidied by Claude and attached to its Kindle highlight once your highlights are imported. When it isn't sure which passage, it asks here." }),
+      st.error && el("p", { class: "hint attention", text: st.error }),
+      !hasKey && window.CPSuggest && el("div", { class: "panel" },
+        el("p", { style: "margin:0 0 10px", text: "Add your Anthropic API key on this device so Claude can tidy your notes and match them by what you said. Without it, notes are kept as spoken and matched by quotes, “v” marks and timing only." }),
+        el("button", { class: "btn small primary", type: "button", text: "Add API key", onclick: () => CPSuggest.keyPrompt(keyBox, () => { CPVoice.run({ force: true }); render(); }) }), keyBox),
+      open.length
+        ? el("div", { class: "stack" }, open.map(voiceCard))
+        : el("div", { class: "empty", style: "padding:28px 16px" }, el("strong", { text: "Nothing to match" }), el("p", { class: "hint", text: "New voice notes turn up here, and matched ones go straight onto their highlights." })),
+      matched.length > 0 && el("h3", { class: "section", style: "margin-top:26px", text: "Matched in the last two weeks" }),
+      matched.length > 0 && el("div", { class: "stack" }, matched.map(voiceCard)),
+      el("div", { style: "margin-top:26px" }, shortcutHelp()));
+  }
+
   render();
+  updateInboxCount();
   CP.init();
 })();
