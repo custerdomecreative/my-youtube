@@ -663,7 +663,7 @@
   }
 
   return {
-    THOUGHTS_ID, DAILY_MAX, hasToken: () => !!token(), init, sync, onChange, onStatus, getStatus, pendingCount,
+    THOUGHTS_ID, DAILY_MAX, hasToken: () => !!token(), init, sync, onChange, onStatus, getStatus, pendingCount, isDirty: id => dirty.sources.includes(id),
     // sources and highlights
     allSources, getSource, ensureSource, saveSource, attachVoice, detachVoice, isMarkerNote, updateSource, bulkTag, tidyTitles, cleanTitle, cleanAuthor, makeHighlight, addHighlight, updateHighlight, setTidiedNote, deleteHighlight, setCover, findHighlight,
     allHighlights, allTags, lastHighlighted, sortedHighlights, hasHighlightData, search,

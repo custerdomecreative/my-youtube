@@ -156,6 +156,27 @@ page saves with its own.
 The page opens with your words in the box; tap **Save**. They're filed under
 "My thoughts".
 
+### Quotes from web articles (Share Sheet Shortcut or Mac bookmark)
+
+Select a passage in an article and send it to Commonplace in one step
+(`site/cp-clips.js`). Each article becomes a source in the Library like a book
+(title, "Byline · Site", and an Open article link), found again by its link so
+every quote from one piece lands together. Quotes go into Search and the Daily
+Review like any highlight.
+
+- **iPhone, iPad, Safari on the Mac:** a **Save quote** Shortcut in the Share
+  Sheet runs a short script on the page (the selection, link, title, site and
+  byline) and PUTs it as JSON to `commonplace/clips/<time>.json` in the private
+  repository, the same way Voice note does. Nothing opens. Each file is removed
+  once its quote is saved in the article's source file.
+- **Any browser on the Mac:** the **Save quote** bookmarklet opens
+  `commonplace.html#clip?text=…&url=…`, which saves with that browser's token,
+  shows what was saved (with Undo and a note box) and closes itself. The text is
+  after a `#`, so it never reaches a server.
+- A Voice note spoken within a few minutes attaches to the quote just saved.
+
+Setup for both is in the app: Add → Save quotes from articles.
+
 ### Voice notes while reading on the Kindle (iPhone / Apple Watch)
 
 Highlight on the Kindle as usual, then speak your thought into a **Voice note**
