@@ -173,6 +173,11 @@ Review like any highlight.
   `commonplace.html#clip?text=…&url=…`, which saves with that browser's token,
   shows what was saved (with Undo and a note box) and closes itself. The text is
   after a `#`, so it never reaches a server.
+- **From other apps (the NYT app, Brave):** copy the passage, then Share the
+  article → Save quote. The Shortcut's Otherwise branch sends `{ shared, clipboard }`
+  (the shared link, maybe the headline, and the copied passage). A clipboard that's
+  already saved as a highlight is ignored, so an old one is never saved again. With no
+  headline shared, the title is made from the link until a later quote brings the real one.
 - A Voice note spoken within a few minutes attaches to the quote just saved.
 
 Setup for both is in the app: Add → Save quotes from articles.

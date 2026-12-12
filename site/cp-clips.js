@@ -1,6 +1,8 @@
 // Commonplace: quotes saved from web articles.
 //
 // Two ways in, both one step from the article:
+//   - From another app (the NYT app, Brave): copy the passage, then Share the article → "Save quote"; the Shortcut
+//     sends what was shared (the link, maybe the headline) and the clipboard.
 //   - iPhone / iPad / Mac Safari: select a passage, Share → "Save quote". The Shortcut reads the selection,
 //     the page's link, title, site and byline, and saves them as a small JSON file in the private repository
 //     (commonplace/clips/<time>.json) through the GitHub API. Nothing opens.
@@ -93,23 +95,61 @@
     return Number.isNaN(t.getTime()) ? null : t.toISOString();
   }
 
-  // A clip as the Shortcut or bookmarklet sends it -> { text, note, url, title, author, at } ready to save, or null.
-  // Plain text (an older or hand-made Shortcut) is taken as the quote alone.
-  function parseClip(raw, at) {
+  // A headline from the link itself, when nothing better came with the clip:
+  // ".../2026/12/10/opinion/ai-jobs-economy.html" -> "Ai jobs economy". Empty for links that are only ids.
+  function titleFromUrl(u) {
+    let path = "";
+    try { path = decodeURIComponent(new URL(u).pathname); } catch (e) { return ""; }
+    const seg = path.split("/").filter(Boolean).map(x => x.replace(/\.(html?|php|aspx?)$/i, "")).reverse()
+      .find(x => /[a-z]{3,}-[a-z]{2,}/i.test(x));
+    if (!seg) return "";
+    const t = seg.replace(/[-_]+/g, " ").replace(/\s+\d{4,}$/, "").trim();
+    return t ? t[0].toUpperCase() + t.slice(1) : "";
+  }
+  const URL_RE = /https?:\/\/[^\s<>"“”]+/gi;
+  const urlsIn = t => (String(t || "").match(URL_RE) || []).map(u => u.replace(/[).,;:!?’'"]+$/, ""));
+  const withoutUrls = t => String(t || "").replace(URL_RE, " ").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
+
+  // Shared from an app (the NYT app, Brave, Mail…) rather than Safari: the Shortcut sends what was shared
+  // (a link, maybe a headline, or the selected text) and the clipboard. The quote is the copied passage, unless
+  // that was already saved before (an old clipboard), then the shared text. `known(text)` says whether a
+  // passage is already in the library.
+  function fromShare(c, known) {
+    const shared = Array.isArray(c.shared) ? c.shared.join("\n") : String(c.shared || "");
+    // An image or file on the clipboard comes through as just its name ("Clipboard 12 Dec 2026 at 00.40"): no text.
+    const clip = /^clipboard\s+\d{1,2}\s+\w+\s+\d{4}\b.{0,20}$/i.test(String(c.clipboard || "").trim()) ? "" : String(c.clipboard || "");
+    const url = urlsIn(shared)[0] || urlsIn(clip)[0] || c.url || "";
+    const rest = cleanQuote(withoutUrls(shared)), copied = cleanQuote(withoutUrls(clip));
+    let text = "", hint = "";
+    const fresh = copied && !(known && known(copied));
+    if (fresh && rest && (rest.includes(copied) || copied.includes(rest))) text = rest.length >= copied.length ? rest : copied;
+    else if (fresh) { text = copied; hint = rest; }
+    else text = rest;
+    // A shared article often comes with its headline: one short line.
+    if (hint && (hint.length > 200 || hint.includes("\n"))) hint = "";
+    return { text, url, title: c.title || hint || "", site: c.site, author: c.author };
+  }
+
+  // A clip as the Shortcut or bookmarklet sends it -> { text, note, url, title, author, at, titleGuessed } ready
+  // to save, or null. Plain text (an older or hand-made Shortcut) is taken as the quote alone.
+  function parseClip(raw, at, known) {
     let c;
-    const s = String(raw || "").replace(/^﻿/, "").trim();
+    const s = String(raw || "").replace(/^\uFEFF/, "").trim();
     if (!s) return null;
     try { c = JSON.parse(s); } catch (e) { c = { text: s }; }
     if (typeof c === "string") { try { c = JSON.parse(c); } catch (e) { c = { text: c }; } }   // a Shortcut that encoded the JSON twice
     if (!c || typeof c !== "object") return null;
+    if (!c.text && ("shared" in c || "clipboard" in c)) c = { ...c, ...fromShare(c, known) };
+    else if (c.text && !c.url && urlsIn(c.text).length) c = { ...c, url: urlsIn(c.text)[0], text: withoutUrls(c.text) };
     const text = cleanQuote(c.text || c.quote || c.selection);
     if (!text) return null;
     const canon = canonUrl(c.url);
     const site = canon ? siteFor(canon, c.site) : String(c.site || "").trim();
-    const title = cleanArticleTitle(c.title, site) || site || "Saved from the web";
+    let title = cleanArticleTitle(c.title, site), titleGuessed = false;
+    if (!title) { title = (canon && titleFromUrl(canon)) || site || "Saved quotes"; titleGuessed = true; }
     const byline = cleanByline(c.author || c.byline);
     const author = [byline, site].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(" · ");
-    return { text, note: String(c.note || "").trim(), url: canon || null, title, author, at: c.at || at || new Date().toISOString() };
+    return { text, note: String(c.note || "").trim(), url: canon || null, title, author, at: c.at || at || new Date().toISOString(), titleGuessed };
   }
 
   // Where a clip goes: the article already in the library with the same link, else a new one.
@@ -124,7 +164,7 @@
   }
 
   // ---------- browser part ----------
-  if (typeof window === "undefined" || typeof CP === "undefined") return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId };
+  if (typeof window === "undefined" || typeof CP === "undefined") return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl };
 
   const DIR = "commonplace/clips";
 
@@ -137,11 +177,16 @@
     if (had) return { src, h: had, added: false };
     if (keepDeleted && src.deleted && src.deleted[id]) return { src, h: null, added: false };   // deleted in the app before the file was cleared: stays deleted
     // Headlines change after publishing: the latest one wins, unless he renamed the article himself.
-    if (where.existing && !src.titleEdited && clip.title !== "Saved from the web") { src.title = clip.title; if (clip.author) src.author = clip.author; }
+    // A title guessed from the link only replaces another guess.
+    if (where.existing && !src.titleEdited && (!clip.titleGuessed || src.title === titleFromUrl(src.url || "") || src.title === "Saved quotes")) {
+      src.title = clip.title; if (clip.author && (!clip.titleGuessed || !src.author)) src.author = clip.author;
+    }
     const h = CP.addHighlight(src, { id, text: clip.text, note: clip.note, via: "article", created: clip.at });
     return { src, h, added: true };
   }
 
+  // Whether a passage is already saved anywhere (so an old clipboard isn't saved again as a new quote).
+  const known = t => { const n = CP.norm(t); return CP.allHighlights().some(({ h }) => CP.norm(h.text) === n); };
   let running = null, lastRun = 0;
   const listeners = new Set();
   const onSaved = fn => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -159,8 +204,12 @@
         const done = [], saved = [];
         for (const [name, fsha] of files) {
           if (name.startsWith(".")) continue;
-          const clip = parseClip(await repo.getText(`${DIR}/${name}`), parseClipName(name));
-          if (!clip) { done.push({ name, fsha, sid: null }); continue; }
+          const clip = parseClip(await repo.getText(`${DIR}/${name}`), parseClipName(name), known);
+          if (!clip) {
+            // Only an empty file is cleared; anything else is left for a newer version of the app to read.
+            if (!String(await repo.getText(`${DIR}/${name}`) || "").trim()) done.push({ name, fsha, sid: null });
+            continue;
+          }
           const r = save(clip, { keepDeleted: true });
           if (r.added) saved.push(r);
           done.push({ name, fsha, sid: r.src.id });
@@ -175,5 +224,5 @@
   }
   CP.onStatus(s => { if (s.state === "synced") run(); });
 
-  return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, save, run, onSaved };
+  return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl, save, run, onSaved };
 });
