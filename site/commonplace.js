@@ -48,11 +48,11 @@
   function render() {
     ui.editors = 0; ui.reviewing = false;
     const route = parseRoute();
-    const tab = route.name === "import" ? "library" : route.name;
+    const tab = route.name === "import" ? "library" : route.name === "clip" || route.name === "web" ? "add" : route.name;
     document.querySelectorAll("#views .tab").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === tab)));
     main.replaceChildren();
     if (!CP.hasToken()) return main.append(setupView());
-    const views = { review: reviewView, library: libraryView, add: addView, search: searchView, import: importView, inbox: inboxView };
+    const views = { review: reviewView, library: libraryView, add: addView, search: searchView, import: importView, inbox: inboxView, clip: clipView, web: webView };
     main.append((views[route.name] || reviewView)(route));
   }
   document.querySelectorAll("#views .tab").forEach(b => b.addEventListener("click", () => { if (location.hash === "#" + b.dataset.view) render(); else go(b.dataset.view); }));
@@ -439,8 +439,99 @@
       el("label", { class: "lbl", text: "Tags" }), tags.node,
       el("div", { class: "row", style: "margin-top:18px" },
         el("button", { class: "btn primary", type: "button", text: "Save", onclick: save }),
-        el("a", { class: "btn", href: "#import", text: "Import Kindle clippings" })));
+        el("a", { class: "btn", href: "#import", text: "Import Kindle clippings" }),
+        el("a", { class: "btn", href: "#web", text: "Save quotes from articles" })));
   }
+
+  // ---------- Quotes from web articles (cp-clips.js) ----------
+  // The bookmarklet opens …#clip?text=…&url=…&title=…: save straight away, show what was saved, then close.
+  function clipView(route) {
+    const p = route.params;
+    if (!p.get("text")) return webView();
+    history.replaceState(null, "", location.pathname + location.search + "#clip");   // the quote isn't left in history
+    const clip = window.CPClips && CPClips.parseClip(JSON.stringify(Object.fromEntries(p)));
+    if (!clip) return el("p", { class: "hint", text: "Nothing was selected to save." });
+    const { src, h } = CPClips.save(clip);
+    CP.sync();
+    let closeTimer = null;
+    const popup = !!window.opener;
+    const stay = () => { clearTimeout(closeTimer); closeTimer = null; };
+    const finish = () => { window.close(); setTimeout(() => go("library", src.id), 300); };
+    const note = el("textarea", { class: "note-in", rows: "3", placeholder: "Add a note (optional)", "aria-label": "My note", value: (h && h.note) || "" });
+    note.addEventListener("focus", stay);
+    ui.editors = 1;
+    const box = el("div", { class: "clip-saved" },
+      el("p", { class: "kicker", text: "Saved to your Commonplace Book" }),
+      el("p", { class: "rv-passage" + (clip.text.length > 280 ? " long" : ""), text: snippet(clip.text, 600) }),
+      el("p", { class: "hint", text: [src.title, src.author].filter(Boolean).join(" · ") }),
+      note,
+      el("div", { class: "row", style: "margin-top:12px" },
+        el("button", { class: "btn primary", type: "button", text: "Done", onclick: () => {
+          stay();
+          const v = note.value.trim(), cur = h && CP.findHighlight(h.id);
+          if (cur && v !== (cur.h.note || "")) { CP.updateHighlight(src.id, h.id, { note: v }); CP.sync(); }
+          finish();
+        } }),
+        el("button", { class: "btn", type: "button", text: "Undo", onclick: () => { stay(); if (h) CP.deleteHighlight(src.id, h.id); CP.sync(); box.replaceChildren(el("p", { class: "hint", text: "Removed. You can close this window." })); } })),
+      popup && el("p", { class: "hint", style: "margin-top:10px", text: "This window closes by itself in a few seconds. Tap the note box to keep it open." }));
+    box.addEventListener("pointerdown", stay);
+    if (popup) closeTimer = setTimeout(() => { CP.sync(); setTimeout(() => window.close(), 1500); }, 4000);
+    return box;
+  }
+  // Shortcut source for "Run JavaScript on Web Page", and the bookmarklet: both read the selection and the page's details.
+  const CLIP_JS = `var s = String(window.getSelection() || "").trim();
+function m(n) { var e = document.querySelector('meta[property="' + n + '"], meta[name="' + n + '"]'); return e ? e.content : ""; }
+var c = document.querySelector('link[rel="canonical"]');
+completion(s ? JSON.stringify({ text: s, url: (c && c.href) || location.href, title: m("og:title") || document.title, site: m("og:site_name"), author: m("byl") || m("author") || m("article:author") }) : "");`;
+  function bookmarklet() {
+    const base = location.href.split("#")[0];
+    const js = `(function(){var s=String(window.getSelection()||"").trim();if(!s){alert("Select a passage first, then click Save quote.");return}` +
+      `function m(n){var e=document.querySelector('meta[property="'+n+'"],meta[name="'+n+'"]');return e?e.content:""}` +
+      `var c=document.querySelector('link[rel="canonical"]');` +
+      `var p=new URLSearchParams({text:s,url:(c&&c.href)||location.href,title:m("og:title")||document.title,site:m("og:site_name"),author:m("byl")||m("author")||m("article:author")});` +
+      `window.open(${JSON.stringify(base)}+"#clip?"+p,"cpclip","popup,width=460,height=420")})()`;
+    return "javascript:" + encodeURIComponent(js);
+  }
+  function copyButton(label, text) {
+    return el("button", { class: "btn small", type: "button", text: label, onclick: async () => {
+      try { await navigator.clipboard.writeText(text); toast("Copied"); } catch (e) { toast("Couldn't copy: select the text and copy it instead."); }
+    } });
+  }
+  function webView() {
+    const step = (...kids) => el("li", {}, ...kids);
+    const code = t => el("code", { text: t });
+    const articles = CP.allSources().filter(s => s.kind === "article" && s.highlights.length).sort((a, b) => (CP.lastHighlighted(a) < CP.lastHighlighted(b) ? 1 : -1));
+    return el("div", {},
+      el("a", { class: "back", href: "#add", text: "← Add" }),
+      el("h2", { class: "section", text: "Save quotes from articles" }),
+      el("p", { class: "hint", text: "Select a passage in an article and send it here in one step. Each article becomes a source in your Library, like a book, with its title, site and link, and its quotes come back in your Daily Review." }),
+      el("details", { class: "panel shortcut-help", open: true }, el("summary", { text: "iPhone, iPad and Safari on the Mac: the Save quote Shortcut" }),
+        el("p", { class: "hint", text: "Select the passage, tap Safari's Share button, then Save quote. Nothing opens: the quote goes straight into your private repository and turns up here next time Commonplace syncs." }),
+        el("p", { class: "hint", text: "Quickest setup: duplicate your Voice note Shortcut (it already has the token) and change a few steps." }),
+        el("ol", {},
+          step("Shortcuts app → press and hold ", el("b", { text: "Voice note" }), " → Duplicate. Rename the copy ", el("b", { text: "Save quote" }), "."),
+          step("Tap the ⓘ: turn on ", el("b", { text: "Show in Share Sheet" }), ", and set it to receive only ", el("b", { text: "Safari web pages" }), ". Turn off Show on Apple Watch."),
+          step("Delete ", el("b", { text: "Dictate Text" }), ". In its place add ", el("b", { text: "Run JavaScript on Web Page" }), " (input: Shortcut Input) and replace its script with this: ", copyButton("Copy script", CLIP_JS),
+            el("pre", { class: "clip-js", text: CLIP_JS })),
+          step("Add ", el("b", { text: "If" }), " (JavaScript Result ", el("b", { text: "does not have any value" }), ") → ", el("b", { text: "Show Alert" }), " ", code("Select a passage first"), " → ", el("b", { text: "Stop This Shortcut" }), ". End If."),
+          step("Set ", el("b", { text: "Base64 Encode" }), "'s input to the JavaScript Result."),
+          step("In ", el("b", { text: "Get Contents of URL" }), ", change ", code("/commonplace/inbox/"), " to ", code("/commonplace/clips/"), " and ", code(".txt"), " to ", code(".json"), ". Change the message to ", code("Quote"), "."),
+          step("Optional: ", el("b", { text: "Show Notification" }), " with ", code("Quote saved"), ".")),
+        el("p", { class: "hint", text: "On the iPhone, scripts need to be allowed once: Settings → Apps → Shortcuts → Advanced → Allow Running Scripts. The first time you use it on a site, Shortcuts asks to allow it: tap Always Allow." }),
+        el("p", { class: "hint", style: "margin-bottom:0", text: "Want to add a thought? Speak it into Voice note within a few minutes: it attaches to the quote you just saved. Or add a note later from the article's page." })),
+      el("details", { class: "panel shortcut-help" }, el("summary", { text: "Any browser on the Mac: the Save quote bookmark" }),
+        el("p", { class: "hint", text: "Drag this button to your bookmarks bar. Then select a passage and click it: a small window shows what was saved and closes by itself." }),
+        el("p", {}, el("a", { class: "btn primary", href: bookmarklet(), onclick: e => { e.preventDefault(); toast("Drag it to your bookmarks bar"); } }, "Save quote")),
+        el("p", { class: "hint", style: "margin-bottom:0", text: "It uses this browser's sync token, so use it in the browser where Commonplace is set up. Can't drag? Make any bookmark, edit it, and paste this as its address:" }),
+        el("div", { class: "row", style: "margin-top:8px" }, copyButton("Copy bookmark address", bookmarklet()))),
+      articles.length > 0 && el("h3", { class: "section", style: "margin-top:26px", text: "Your articles" }),
+      articles.length > 0 && el("div", { class: "stack" }, articles.slice(0, 12).map(s => el("a", { class: "web-src", href: `#library/${encodeURIComponent(s.id)}` },
+        el("b", { text: s.title }), el("span", { class: "hint", text: " " + [s.author, plural(s.highlights.length, "quote")].filter(Boolean).join(" · ") })))));
+  }
+  if (window.CPClips) CPClips.onSaved(list => {
+    toast(list.length === 1 ? `Quote saved from ${list[0].src.title}` : `${plural(list.length, "quote")} saved from articles`);
+    if (ui.editors === 0 && ["library", "review", "search", "web"].includes(parseRoute().name)) render();
+  });
 
   // ---------- Search ----------
   function searchView() {
