@@ -28,7 +28,7 @@ const sent = JSON.stringify({ text: "Most of what we call progress is maintenanc
 const c = pure.parseClip(sent, "2026-12-11T09:42:15.000Z");
 assert.deepStrictEqual(c, { text: "Most of what we call progress is maintenance.", note: "", url: "https://nytimes.com/2026/12/10/opinion/progress.html", title: "On Progress", author: "Jane Doe · The New York Times", at: "2026-12-11T09:42:15.000Z", titleGuessed: false });
 assert.strictEqual(pure.parseClip(JSON.stringify(sent)).title, "On Progress");   // encoded twice
-assert.strictEqual(pure.parseClip("just a quote").title, "Saved from the web");   // plain text
+assert.strictEqual(pure.parseClip("just a quote").title, "Saved quotes");   // plain text
 assert.strictEqual(pure.parseClip(JSON.stringify({ text: "  ", url: "https://x.com" })), null);
 assert.strictEqual(pure.parseClip(""), null);
 
@@ -49,6 +49,11 @@ assert.strictEqual(a.url, "https://nytimes.com/2026/12/11/opinion/attention-econ
 // Only a link and nothing copied: nothing to save.
 assert.strictEqual(pure.parseClip(JSON.stringify({ shared: nytUrl, clipboard: "" })), null);
 assert.strictEqual(pure.parseClip(JSON.stringify({ shared: nytUrl, clipboard: nytUrl })), null);
+// What the Shortcut really sent (12 Dec): an image on the clipboard, and a share from the ChatGPT app with no link.
+assert.strictEqual(pure.parseClip(JSON.stringify({ clipboard: "Clipboard 12 Dec 2026 at 00.40", shared: nytUrl })), null);
+a = pure.parseClip('{"clipboard":"","shared":"Finishing something after the identity behind it has moved on is the skill you\'re missing."}');
+assert.strictEqual(a.text, "Finishing something after the identity behind it has moved on is the skill you're missing.");
+assert.strictEqual(a.title, "Saved quotes"); assert.strictEqual(a.url, null);
 assert.strictEqual(pure.titleFromUrl("https://bbc.co.uk/news/articles/c4g7xk2"), "");
 
 // In the browser: filing, de-duplicating, and clearing the inbox only once saved.
@@ -68,6 +73,7 @@ CP.isDirty = id => dirtyIds.has(id);
   files["commonplace/clips/20261211-094215+0000.json"] = sent;
   files["commonplace/clips/20261211-094400+0000.json"] = JSON.stringify({ text: "A second line from the same piece, long enough to keep.", url: "https://nytimes.com/2026/12/10/opinion/progress.html", title: "On Progress (updated headline) - The New York Times", author: "By Jane Doe" });
   files["commonplace/clips/20261211-100000+0000.json"] = "";
+  files["commonplace/clips/20261211-100100+0000.json"] = JSON.stringify({ something: "unknown" });
   dirtyIds = new Set([C.articleId("https://nytimes.com/2026/12/10/opinion/progress.html")]);
   let saved = [];
   C.onSaved(l => { saved = l; });
@@ -81,13 +87,14 @@ CP.isDirty = id => dirtyIds.has(id);
   assert.strictEqual(arts[0].highlights.find(h => h.created === "2026-12-11T09:42:15.000Z").via, "article");
   assert.strictEqual(saved.length, 2);
   // Not yet in the repository: the two files stay; the empty one goes.
-  assert.deepStrictEqual(Object.keys(files).sort(), ["commonplace/clips/20261211-094215+0000.json", "commonplace/clips/20261211-094400+0000.json"]);
+  assert.deepStrictEqual(Object.keys(files).sort(), ["commonplace/clips/20261211-094215+0000.json", "commonplace/clips/20261211-094400+0000.json", "commonplace/clips/20261211-100100+0000.json"]);
   // Next run, once saved: nothing added twice, files cleared.
   dirtyIds = new Set(); saved = [];
   await C.run({ force: true });
   assert.strictEqual(CP.getSource(arts[0].id).highlights.length, 2);
   assert.strictEqual(saved.length, 0);
-  assert.deepStrictEqual(Object.keys(files), []);
+  assert.deepStrictEqual(Object.keys(files), ["commonplace/clips/20261211-100100+0000.json"], "an unreadable clip is kept, not deleted");
+  delete files["commonplace/clips/20261211-100100+0000.json"];
   // Deleted in the app before its file was cleared: not brought back by the Shortcut path, but a fresh save works.
   const h = CP.getSource(arts[0].id).highlights[0];
   CP.deleteHighlight(arts[0].id, h.id);

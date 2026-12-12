@@ -507,7 +507,7 @@ completion(s ? JSON.stringify({ text: s, url: (c && c.href) || location.href, ti
       el("p", { class: "hint", text: "Select a passage in an article and send it here in one step. Each article becomes a source in your Library, like a book, with its title, site and link, and its quotes come back in your Daily Review." }),
       el("details", { class: "panel shortcut-help", open: true }, el("summary", { text: "iPhone, iPad and the Mac: the Save quote Shortcut" }),
         el("p", { class: "hint", text: "In Safari: select the passage, tap Safari's Share button, then Save quote." }),
-        el("p", { class: "hint", text: "In the NYT app or any other app: select the passage and tap Copy, then tap the article's Share button, then Save quote. (If the app offers Share right on the selection, that works too, with no Copy.)" }),
+        el("p", { class: "hint", text: "In the NYT app or any other app: select the passage and tap Copy, then tap the article's Share button, then Save quote. (If the app offers Share right on the selection, that works too, with no Copy.) From ChatGPT or Claude, share the selected text; quotes with no link go into “Saved quotes”." }),
         el("p", { class: "hint", text: "Nothing opens: the quote goes straight into your private repository and turns up here next time Commonplace syncs. A quote you've already saved is never saved twice, so an old clipboard can't sneak in." }),
         el("p", { class: "hint", text: "Quickest setup: duplicate your Voice note Shortcut (it already has the token) and change a few steps." }),
         el("ol", {},

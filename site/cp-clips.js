@@ -116,7 +116,8 @@
   // passage is already in the library.
   function fromShare(c, known) {
     const shared = Array.isArray(c.shared) ? c.shared.join("\n") : String(c.shared || "");
-    const clip = String(c.clipboard || "");
+    // An image or file on the clipboard comes through as just its name ("Clipboard 12 Dec 2026 at 00.40"): no text.
+    const clip = /^clipboard\s+\d{1,2}\s+\w+\s+\d{4}\b.{0,20}$/i.test(String(c.clipboard || "").trim()) ? "" : String(c.clipboard || "");
     const url = urlsIn(shared)[0] || urlsIn(clip)[0] || c.url || "";
     const rest = cleanQuote(withoutUrls(shared)), copied = cleanQuote(withoutUrls(clip));
     let text = "", hint = "";
@@ -145,7 +146,7 @@
     const canon = canonUrl(c.url);
     const site = canon ? siteFor(canon, c.site) : String(c.site || "").trim();
     let title = cleanArticleTitle(c.title, site), titleGuessed = false;
-    if (!title) { title = (canon && titleFromUrl(canon)) || site || "Saved from the web"; titleGuessed = true; }
+    if (!title) { title = (canon && titleFromUrl(canon)) || site || "Saved quotes"; titleGuessed = true; }
     const byline = cleanByline(c.author || c.byline);
     const author = [byline, site].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(" · ");
     return { text, note: String(c.note || "").trim(), url: canon || null, title, author, at: c.at || at || new Date().toISOString(), titleGuessed };
@@ -177,7 +178,7 @@
     if (keepDeleted && src.deleted && src.deleted[id]) return { src, h: null, added: false };   // deleted in the app before the file was cleared: stays deleted
     // Headlines change after publishing: the latest one wins, unless he renamed the article himself.
     // A title guessed from the link only replaces another guess.
-    if (where.existing && !src.titleEdited && (!clip.titleGuessed || src.title === titleFromUrl(src.url || "") || src.title === "Saved from the web")) {
+    if (where.existing && !src.titleEdited && (!clip.titleGuessed || src.title === titleFromUrl(src.url || "") || src.title === "Saved quotes")) {
       src.title = clip.title; if (clip.author && (!clip.titleGuessed || !src.author)) src.author = clip.author;
     }
     const h = CP.addHighlight(src, { id, text: clip.text, note: clip.note, via: "article", created: clip.at });
@@ -204,7 +205,11 @@
         for (const [name, fsha] of files) {
           if (name.startsWith(".")) continue;
           const clip = parseClip(await repo.getText(`${DIR}/${name}`), parseClipName(name), known);
-          if (!clip) { done.push({ name, fsha, sid: null }); continue; }
+          if (!clip) {
+            // Only an empty file is cleared; anything else is left for a newer version of the app to read.
+            if (!String(await repo.getText(`${DIR}/${name}`) || "").trim()) done.push({ name, fsha, sid: null });
+            continue;
+          }
           const r = save(clip, { keepDeleted: true });
           if (r.added) saved.push(r);
           done.push({ name, fsha, sid: r.src.id });
