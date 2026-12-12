@@ -26,11 +26,30 @@ assert.strictEqual(pure.parseClipName("20261211-094215+0000.json"), "2026-12-11T
 // What the Shortcut's script sends.
 const sent = JSON.stringify({ text: "Most of what we call progress is maintenance.", url: "https://www.nytimes.com/2026/12/10/opinion/progress.html?smid=url-share", title: "On Progress - The New York Times", site: "", author: "By Jane Doe" });
 const c = pure.parseClip(sent, "2026-12-11T09:42:15.000Z");
-assert.deepStrictEqual(c, { text: "Most of what we call progress is maintenance.", note: "", url: "https://nytimes.com/2026/12/10/opinion/progress.html", title: "On Progress", author: "Jane Doe · The New York Times", at: "2026-12-11T09:42:15.000Z" });
+assert.deepStrictEqual(c, { text: "Most of what we call progress is maintenance.", note: "", url: "https://nytimes.com/2026/12/10/opinion/progress.html", title: "On Progress", author: "Jane Doe · The New York Times", at: "2026-12-11T09:42:15.000Z", titleGuessed: false });
 assert.strictEqual(pure.parseClip(JSON.stringify(sent)).title, "On Progress");   // encoded twice
 assert.strictEqual(pure.parseClip("just a quote").title, "Saved from the web");   // plain text
 assert.strictEqual(pure.parseClip(JSON.stringify({ text: "  ", url: "https://x.com" })), null);
 assert.strictEqual(pure.parseClip(""), null);
+
+// Shared from the NYT app: the article's link (and maybe its headline), with the passage on the clipboard.
+const nytUrl = "https://www.nytimes.com/2026/12/11/opinion/attention-economy-reading.html?smid=nytcore-ios-share&referringSource=articleShare";
+let a = pure.parseClip(JSON.stringify({ shared: nytUrl, clipboard: "Attention is the scarcest thing we own." }), "2026-12-12T00:26:00.000Z");
+assert.strictEqual(a.text, "Attention is the scarcest thing we own.");
+assert.strictEqual(a.url, "https://nytimes.com/2026/12/11/opinion/attention-economy-reading.html");
+assert.strictEqual(a.title, "Attention economy reading"); assert.strictEqual(a.titleGuessed, true);
+assert.strictEqual(a.author, "The New York Times");
+a = pure.parseClip(JSON.stringify({ shared: "Why We Can't Read Anymore\n" + nytUrl, clipboard: "Attention is the scarcest thing we own." }));
+assert.strictEqual(a.title, "Why We Can't Read Anymore"); assert.strictEqual(a.titleGuessed, false);
+assert.strictEqual(a.text, "Attention is the scarcest thing we own.");
+// The selection itself shared (with or without a link), and an old clipboard that's already saved: the shared text wins.
+a = pure.parseClip(JSON.stringify({ shared: "The passage I selected, shared straight from the app. " + nytUrl, clipboard: "Something saved last week." }), null, t => t === "Something saved last week.");
+assert.strictEqual(a.text, "The passage I selected, shared straight from the app.");
+assert.strictEqual(a.url, "https://nytimes.com/2026/12/11/opinion/attention-economy-reading.html");
+// Only a link and nothing copied: nothing to save.
+assert.strictEqual(pure.parseClip(JSON.stringify({ shared: nytUrl, clipboard: "" })), null);
+assert.strictEqual(pure.parseClip(JSON.stringify({ shared: nytUrl, clipboard: nytUrl })), null);
+assert.strictEqual(pure.titleFromUrl("https://bbc.co.uk/news/articles/c4g7xk2"), "");
 
 // In the browser: filing, de-duplicating, and clearing the inbox only once saved.
 global.window = global;
