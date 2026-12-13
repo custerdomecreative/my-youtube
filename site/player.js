@@ -130,9 +130,11 @@ function loadYouTubeApi() {
 const activePlayers = new Set();
 // Only players that have actually played are saved: one that was opened but
 // never started (autoplay blocked, left straight away) has no real position.
+// A player still waiting to reach its resume spot isn't saved either, so a
+// restart from 0 can't overwrite the saved position.
 function saveAll() {
   activePlayers.forEach(p => {
-    if (!p.started) return;
+    if (!p.started || p.resumePending) return;
     try { saveProgress(p.video, p.getCurrentTime(), p.getDuration()); } catch (e) {}
   });
 }
@@ -140,8 +142,31 @@ function saveAll() {
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveAll(); });
 window.addEventListener("pagehide", saveAll);
 setInterval(() => activePlayers.forEach(p => {
-  try { if (p.getPlayerState() === 1) saveProgress(p.video, p.getCurrentTime(), p.getDuration()); } catch (e) {}
+  try { if (p.getPlayerState() === 1 && !keepResume(p)) saveProgress(p.video, p.getCurrentTime(), p.getDuration()); } catch (e) {}
 }), 5000);
+
+// The embed's start= parameter alone isn't reliable: YouTube sometimes drops
+// it (notably when an ad break is blocked, as Brave's shields do) and plays
+// from 0 even though the resume bar showed the right spot. So once playback
+// begins, check where it actually is and seek to the saved spot if it isn't
+// there. Until the spot has been reached, nothing is saved. Returns true while
+// the player is still being steered to the resume spot.
+// For 20 seconds after reaching it, a jump back to the very start (YouTube
+// reloading the video after a skipped ad) is also undone.
+function keepResume(yt) {
+  if (!yt.resumeAt) return false;
+  let at;
+  try { at = yt.getCurrentTime(); } catch (e) { return !!yt.resumePending; }
+  if (yt.resumePending) {
+    if (at >= yt.resumeAt - 3) { yt.resumePending = false; yt.resumeGuardUntil = Date.now() + 20000; return false; }
+  } else if (!(Date.now() < yt.resumeGuardUntil && at < 5)) return false;
+  if ((yt.resumeSeeks || 0) >= 5) { yt.resumePending = false; yt.resumeAt = 0; return false; }  // give up; don't fight the player forever
+  yt.resumeSeeks = (yt.resumeSeeks || 0) + 1;
+  yt.resumePending = true;
+  try { yt.seekTo(yt.resumeAt, true); } catch (e) {}
+  (yt.fixes = yt.fixes || []).push("resume");
+  return true;
+}
 
 // Debug readout (add ?debug to the address): shows what the YouTube player
 // reports, second by second, so a stuck video can be diagnosed from a screenshot.
@@ -224,13 +249,15 @@ function makePlayer(v) {
         events: {
           onReady: () => unstick(yt, iframe, v, resumeAt),
           onStateChange: e => {
-            if (e.data === 1) yt.started = true;                                                    // playing
-            if (e.data === 2 && yt.started) saveProgress(v, yt.getCurrentTime(), yt.getDuration());   // paused
+            if (e.data === 1) { yt.started = true; keepResume(yt); }                                // playing
+            if (e.data === 2 && yt.started && !yt.resumePending) saveProgress(v, yt.getCurrentTime(), yt.getDuration());   // paused
             if (e.data === 0) clearProgress(v.id);                                                  // finished
           },
         },
       });
       yt.video = v;
+      yt.resumeAt = resumeAt;
+      yt.resumePending = resumeAt > 0;
       activePlayers.add(yt);
       if (document.body.classList.contains("debug")) watchPlayer(yt, iframe, autoplay);
     }).catch(() => { /* still plays; just no resume */ });
