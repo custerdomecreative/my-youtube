@@ -126,7 +126,7 @@
           el("p", { className: "title", textContent: v.title }),
           el("div", { className: "sub", textContent: `${v.channel} · ${ago(v.published)}` }),
         ]),
-        el("div", { className: "actions" }, [laterBtn, tick, favButton(v, () => { if (!belongs(v)) render(); else counts(); }), musicLink(v)]),
+        el("div", { className: "actions" }, [laterBtn, tick, favButton(v, () => { if (!belongs(v)) render(); else counts(); }), youtubeLink(v), musicLink(v)]),
       ]),
     ]);
     node.dataset.id = v.id;
