@@ -45,7 +45,7 @@
           el("p", { className: "title", textContent: v.title }),
           el("div", { className: "sub", textContent: meta }),
         ]),
-        el("div", { className: "actions" }, [laterBtn, tick, favButton(v), musicLink(v)]),
+        el("div", { className: "actions" }, [laterBtn, tick, favButton(v), youtubeLink(v), musicLink(v)]),
       ]),
     ]);
     function paint() {

@@ -277,3 +277,21 @@ function musicLink(v) {
     title: "Play in YouTube Music (works with the screen locked)",
   });
 }
+
+// Opens the video on YouTube itself (the app on a phone, where Premium means
+// no ads) at the saved spot. A fallback for when the embedded player won't
+// play, e.g. YouTube's "Sign in to confirm that you're not a bot" check.
+// The href is filled in at tap time so it picks up the latest saved spot.
+function youtubeLink(v) {
+  const url = () => {
+    const saved = getProgress()[v.id];
+    return `https://www.youtube.com/watch?v=${v.id}` + (saved && saved[0] ? `&t=${saved[0]}s` : "");
+  };
+  const a = el("a", {
+    className: "tick music-link", textContent: "▶ YouTube",
+    href: url(), target: "_blank", rel: "noopener",
+    title: "Open on YouTube at your saved spot",
+  });
+  a.addEventListener("click", () => { a.href = url(); });
+  return a;
+}
