@@ -259,9 +259,9 @@
     function paint() {
       const w = watched.has(v.id), l = vIsLater(v.id);
       node.classList.toggle("watched", w);
-      tick.textContent = w ? "Watched ✓" : "Mark watched";
+      setAction(tick, "watched", w);
       laterBtn.classList.toggle("on", l);
-      laterBtn.textContent = l ? "Saved ✓" : "Watch later";
+      setAction(laterBtn, "later", l);
     }
     function afterChange() { vSave(); if (vBelongs(v)) { paint(); vCounts(); } else vRender(); }
     laterBtn.addEventListener("click", () => {

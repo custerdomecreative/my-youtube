@@ -104,14 +104,29 @@ function toggleFavourite(v) {
   else favs.push({ id: v.id, title: v.title, channel: v.channel, thumbnail: v.thumbnail, published: v.published || "", secs: v.secs || 0, ...(v.section ? { section: v.section } : {}) });
   try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) {}
 }
+// Card actions as quiet icon buttons (label kept for screen readers and as a tooltip).
+const ACTIONS = {
+  later: { off: "Watch later", on: "Saved for later", d: "M6.5 3.5h11v17l-5.5-3.8-5.5 3.8z", fill: true },
+  watched: { off: "Mark watched", on: "Watched", d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.2l2.7 2.7L16.2 9.4", fill: false },
+  fav: { off: "Favourite", on: "Favourite (on)", d: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z", fill: true },
+  music: { off: "Play in YouTube Music", d: "M9 18V5.5l11-2V16M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z", fill: false },
+};
+function setAction(btn, kind, on) {
+  const a = ACTIONS[kind];
+  const label = on ? a.on : a.off;
+  btn.classList.add("icon-act", `act-${kind}`);
+  btn.classList.toggle("on", !!on);
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+  if (btn.tagName === "BUTTON") btn.setAttribute("aria-pressed", on ? "true" : "false");
+  const filled = on && a.fill;
+  btn.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${a.d}"></path></svg>`;
+}
+
 // A star button for any card. `onChange` lets the page redraw if needed.
 function favButton(v, onChange) {
   const btn = el("button", { className: "tick fav" });
-  const paint = () => {
-    const on = isFavourite(v.id);
-    btn.classList.toggle("on", on);
-    btn.textContent = on ? "★ Favourite" : "☆ Favourite";
-  };
+  const paint = () => setAction(btn, "fav", isFavourite(v.id));
   btn.addEventListener("click", () => { toggleFavourite(v); paint(); if (onChange) onChange(); });
   paint();
   return btn;
@@ -271,11 +286,13 @@ function makePlayer(v) {
 // and with the screen locked (a Premium perk the web player doesn't get).
 // Shown on touch devices only; see .music-link in style.css.
 function musicLink(v) {
-  return el("a", {
-    className: "tick music-link", textContent: "♫ YT Music",
+  const a = el("a", {
+    className: "tick music-link",
     href: `https://music.youtube.com/watch?v=${v.id}`, target: "_blank", rel: "noopener",
-    title: "Play in YouTube Music (works with the screen locked)",
   });
+  setAction(a, "music", false);
+  a.title = "Play in YouTube Music (works with the screen locked)";
+  return a;
 }
 
 // Opens the video on YouTube itself (the app on a phone, where Premium means
@@ -288,7 +305,7 @@ function youtubeLink(v) {
     return `https://www.youtube.com/watch?v=${v.id}` + (saved && saved[0] ? `&t=${saved[0]}s` : "");
   };
   const a = el("a", {
-    className: "tick music-link", textContent: "▶ YouTube",
+    className: "tick music-link yt-link", textContent: "▶ YouTube",
     href: url(), target: "_blank", rel: "noopener",
     title: "Open on YouTube at your saved spot",
   });

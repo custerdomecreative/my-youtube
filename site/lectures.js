@@ -39,9 +39,9 @@
     function paint() {
       const w = getWatched().has(v.id), l = getLater().some(x => x.id === v.id);
       node.classList.toggle("watched", w);
-      tick.textContent = w ? "Watched ✓" : "Mark watched";
+      setAction(tick, "watched", w);
       laterBtn.classList.toggle("on", l);
-      laterBtn.textContent = l ? "Saved ✓" : "Watch later";
+      setAction(laterBtn, "later", l);
     }
     laterBtn.addEventListener("click", () => {
       let later = getLater();
