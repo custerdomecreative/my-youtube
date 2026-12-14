@@ -363,3 +363,62 @@ html.blocked body > *:not(.blocked-screen) { display: none !important; }
   .wrap > header .updated { text-align: left; }
 }
 @media (max-width: 719px) { .wrap > header .update-box .updated:empty ~ .sync-status::before { content: ""; } }
+
+/* --- One style for switches, filters and buttons --- */
+/* Main switch (Watch list / Channels / Lectures, Today's paper / All stories, News / Videos):
+   a segmented control, as on iPhone. */
+html .switch.sub {
+  display: flex; gap: 2px; padding: 3px; margin: 14px 0 6px; border-radius: 10px; background: var(--tint);
+}
+html .switch.sub[hidden] { display: none; }
+html .switch.sub a {
+  flex: 1; text-align: center; padding: 7px 10px; border: 0; border-radius: 8px; font-size: 14px; font-weight: 600;
+  color: var(--muted); -webkit-tap-highlight-color: transparent;
+}
+html .switch.sub a[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+@media (prefers-color-scheme: dark) { html .switch.sub a[aria-current="page"] { background: #3a352c; } }
+/* Filters (New / Playing / Later / ★ / All, and Commonplace's views): plain words, underlined when chosen,
+   on one line that scrolls sideways if it must. */
+html .tabs {
+  flex-wrap: nowrap; gap: 20px; overflow-x: auto; scrollbar-width: none; margin: 10px 0 14px;
+  border-bottom: 1px solid var(--line); -webkit-overflow-scrolling: touch;
+}
+html .tabs::-webkit-scrollbar { display: none; }
+html .tab {
+  flex: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent;
+  padding: 10px 0 9px; margin-bottom: -1px; font-size: 15px; font-weight: 500; color: var(--muted);
+  -webkit-tap-highlight-color: transparent;
+}
+html .tab[aria-pressed="true"] { background: transparent; color: var(--ink); font-weight: 700; border-color: var(--ink); }
+html .tab .count { font-size: 12px; margin-left: 4px; color: var(--muted); }
+html .tab[aria-pressed="true"] .count { color: var(--accent); }
+html .toolbar { flex-direction: column; align-items: stretch; gap: 0; margin: 8px 0 12px; }
+html .toolbar .tabs { margin: 0 0 10px; }
+html .channel-filter, html .search-sort, html .controls select {
+  margin: 0; align-self: flex-start; border-radius: 999px; padding: 6px 30px 6px 14px; font-size: 14px;
+  -webkit-appearance: none; appearance: none; background: var(--tint) no-repeat right 12px center / 10px
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E");
+  border: 0; color: var(--ink);
+}
+/* "Mark all as watched": a quiet text action, not another box. */
+html .bulk { justify-content: flex-start; margin: -4px 0 14px; }
+html .bulk .tick { border: 0; padding: 4px 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+/* Buttons: one strong style (ink pill) and one quiet style (outlined pill). */
+html .btn, html .tick:not(.icon-act):not(.yt-link), html .update-btn { border-radius: 999px; }
+html .btn.primary, html .btn-ink, html .unlock button, html .front a.btn-ink {
+  background: var(--ink); color: var(--bg); border-color: var(--ink); border-radius: 999px; font-weight: 700;
+}
+html .update-btn { padding: 4px 12px; }
+
+/* --- Tab bar: frosted, and the current section in the accent colour --- */
+@media (max-width: 719px) {
+  html .tabbar {
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+    padding-top: 7px;
+  }
+  html .tabbar a { gap: 3px; font-size: 10.5px; letter-spacing: 0.01em; }
+  html .tabbar a svg { width: 25px; height: 25px; }
+  html .tabbar a[aria-current="page"] { color: var(--accent); }
+  html .tabbar a[aria-current="page"] svg { stroke-width: 2.2; fill: var(--accent-soft); }
+}
