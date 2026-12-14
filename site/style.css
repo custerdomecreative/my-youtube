@@ -306,3 +306,60 @@ html.blocked body > *:not(.blocked-screen) { display: none !important; }
 .tabbar a:active svg { transform: scale(0.92); }
 .js-reload.spinning svg, .menu-item.spinning svg { animation: margin-spin 0.8s linear infinite; }
 @keyframes margin-spin { to { transform: rotate(360deg); } }
+
+/* --- Video cards: title first, then one quiet row of actions --- */
+.card { border-radius: 10px; }
+.meta { flex-direction: column; gap: 8px; padding: 12px 14px 8px; }
+.meta .text { width: 100%; }
+.actions { flex-direction: row; align-items: center; gap: 2px; width: 100%; margin: 0 -8px 0 0; }
+.actions .yt-link { order: -1; margin-right: auto; }
+.icon-act {
+  display: inline-grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.icon-act:hover { color: var(--ink); background: var(--tint); border: 0; }
+.icon-act:active { transform: scale(0.9); }
+.icon-act.on, .card.watched .icon-act.act-watched { color: var(--accent); background: transparent; border: 0; }
+.card.watched .tick.icon-act { background: transparent; }
+.card.watched .icon-act:not(.on) { color: var(--done); }
+.tick.yt-link {
+  display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--line); font-weight: 600; font-size: 13px; color: var(--ink);
+}
+
+/* --- Section pages on phones: a slim bar instead of the big masthead ---
+   The bar stays at the top while you scroll and shows the section's name once
+   its big title has scrolled away, like an iPhone app. Today keeps the masthead. */
+.chrome-mark, .chrome-title { display: none; }
+@media (max-width: 719px) {
+  html:not(.sec-today) .chrome {
+    position: sticky; top: 0; z-index: 45; padding-bottom: 6px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+    border-bottom: 1px solid transparent; transition: border-color 0.2s;
+  }
+  html:not(.sec-today) .chrome.scrolled { border-bottom-color: var(--line); }
+  html:not(.sec-today) .masthead, html:not(.sec-today) .dbl-rule, html:not(.sec-today) .chrome-date { display: none; }
+  html:not(.sec-today) .chrome-top { position: relative; align-items: center; min-height: 44px; }
+  html:not(.sec-today) .chrome-mark {
+    display: block; font-family: var(--serif); font-variation-settings: "opsz" 72; font-weight: 700; font-size: 21px;
+    color: var(--ink); text-decoration: none; letter-spacing: -0.01em; transition: opacity 0.2s;
+  }
+  html:not(.sec-today) .chrome-title {
+    display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none;
+    font-weight: 700; font-size: 16px; white-space: nowrap; opacity: 0; transition: opacity 0.2s;
+  }
+  html:not(.sec-today) .chrome.scrolled .chrome-title { opacity: 1; }
+  html:not(.sec-today) .chrome.scrolled .chrome-mark { opacity: 0; }
+  /* Big title, with "Updated · sync · Update" as one small line under it. */
+  .wrap > header { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .wrap > header h1 { font-size: 36px; margin-top: 4px; }
+  .wrap > header .update-box { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+  .wrap > header .update-box .updated, .wrap > header .update-box .sync-status { font-size: 12px; text-align: left; }
+  .wrap > header .update-box .update-btn { order: 3; }
+  .wrap > header .update-box .updated { order: 1; }
+  .wrap > header .update-box .sync-status { order: 2; }
+  .wrap > header .update-box .sync-status::before { content: "· "; }
+  .wrap > header .updated { text-align: left; }
+}
+@media (max-width: 719px) { .wrap > header .update-box .updated:empty ~ .sync-status::before { content: ""; } }

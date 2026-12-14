@@ -135,9 +135,9 @@
     function paint() {
       const w = watched.has(v.id), l = isLater(v.id);
       node.classList.toggle("watched", w);
-      tick.textContent = w ? "Watched ✓" : "Mark watched";
+      setAction(tick, "watched", w);
       laterBtn.classList.toggle("on", l);
-      laterBtn.textContent = l ? "Saved ✓" : "Watch later";
+      setAction(laterBtn, "later", l);
     }
     function afterChange() {
       saveState();

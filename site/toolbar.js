@@ -204,7 +204,11 @@
     const tools = h("div", { className: "chrome-tools" });
     tools.append(reloadBtn, menuBtn, panel);
     const top = h("div", { className: "chrome-top" });
-    top.append(date, tools);
+    // Phones, section pages: a small wordmark, and the section's name once its big title scrolls away.
+    const mark = h("a", { className: "chrome-mark", href: SECTIONS.today.href, textContent: "The Margin" });
+    const title = h("span", { className: "chrome-title", textContent: SECTIONS[here].label });
+    title.setAttribute("aria-hidden", "true");
+    top.append(date, mark, title, tools);
 
     // Masthead + section bar (desktop) + double rule
     const mast = h("a", { className: "masthead", href: SECTIONS.today.href, textContent: "The Margin" });
@@ -218,6 +222,12 @@
     const chrome = h("div", { className: "chrome" });
     chrome.append(top, mast, bar, h("div", { className: "dbl-rule" }));
     document.body.prepend(chrome);
+    document.documentElement.classList.add(`sec-${here}`);
+    const bigTitle = document.querySelector(".wrap > header h1");
+    if (bigTitle && "IntersectionObserver" in window) {
+      new IntersectionObserver(([e]) => chrome.classList.toggle("scrolled", !e.isIntersecting && e.boundingClientRect.top < 80),
+        { rootMargin: `-${chrome.offsetHeight}px 0px 0px 0px` }).observe(bigTitle);
+    }
 
     // Phone tab bar
     const tabbar = h("nav", { className: "tabbar" });
