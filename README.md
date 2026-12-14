@@ -93,6 +93,24 @@ Update button, which also needs "Contents: Read and write" on that repository.
   reload themselves once when they see a newer version.
 - **Block 1 hr** (in the Menu) hides all pages until the time is up, on every synced device.
 
+## Kept on the device (opens instantly, works offline)
+
+`site/sw.js` is a service worker that keeps the app itself (pages, styles,
+scripts, fonts) on the phone, so it opens and switches sections without waiting
+for the network, and still opens offline. Pages are shown from the device at once
+and a fresh copy is fetched in the background; when a new version is published,
+the page fetches it and reloads itself once, as before. **⟳ Reload app** fetches
+every page fresh first. The news and video data are kept by `site/datacache.js`,
+which waits at most 0.7 s for the network before showing the copy on the device,
+then offers the newer edition if one arrives. The Menu says "opens offline ✓" when
+this is working. Nothing here touches the ticks, tokens or notes in localStorage.
+
+`site/manifest.json` makes the site an installable web app. Sections cross-fade
+instead of flashing white (CSS view transitions).
+
+If it ever misbehaves: set `OFF = true` at the top of `site/sw.js` and publish.
+Each device drops the kept copies on its next visit and goes back to plain pages.
+
 ## Commonplace Book (highlights and review)
 
 `commonplace.html` is a private, Readwise-style place for highlights from the

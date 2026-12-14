@@ -57,8 +57,27 @@
   // A block started on another device arrives through sync.js.
   setInterval(() => { if (isBlocked() && !screen) showBlock(); }, 5000);
 
+  // --- App kept on the device (sw.js) ---
+  // Published builds only, so a local copy is never cached.
+  const sw = "serviceWorker" in navigator && build && !build.startsWith("__") ? navigator.serviceWorker : null;
+  if (sw) sw.register("sw.js").catch(() => {});
+  // Ask the service worker to do something and wait for its answer (null if there is none).
+  function askApp(type, ms = 10000) {
+    return new Promise(resolve => {
+      if (!sw || !sw.controller) return resolve(null);
+      const ch = new MessageChannel();
+      const t = setTimeout(() => resolve(null), ms);
+      ch.port1.onmessage = e => { clearTimeout(t); resolve(e.data); };
+      try { sw.controller.postMessage({ type }, [ch.port2]); } catch (e) { clearTimeout(t); resolve(null); }
+    });
+  }
+  // Once the page has settled, freshen the other sections in the background so switching to them is instant.
+  window.addEventListener("load", () => setTimeout(() => askApp("warm", 60000), 3000));
+
   // --- Reload / new versions ---
-  function reloadFresh() {
+  async function reloadFresh() {
+    document.querySelectorAll(".js-reload").forEach(b => b.classList.add("spinning"));
+    await askApp("refresh", 8000);   // fetch the newest copy of every page first
     const url = new URL(location.href);
     url.searchParams.set("r", Date.now());
     location.replace(url.toString());
@@ -79,6 +98,7 @@
     try {
       const latest = (await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json())).build;
       if (!latest || latest === build) return;
+      await askApp("refresh", 8000);   // so the reload opens the new version from the device
       const flag = `reloaded-for-${latest}`;
       let tried = false;
       try { tried = !!sessionStorage.getItem(flag); sessionStorage.setItem(flag, "1"); } catch (e) {}
@@ -130,7 +150,8 @@
   function syncStatusText() {
     const node = document.querySelector(".sync-status") || document.getElementById("sync-status");
     const t = node?.textContent.trim();
-    return t ? `Sync: ${t}` : "Sync: nothing to report yet";
+    const app = sw && sw.controller ? " · Saved on this device, opens offline ✓" : "";
+    return (t ? `Sync: ${t}` : "Sync: nothing to report yet") + app;
   }
 
   function buildChrome() {
@@ -159,7 +180,7 @@
     panel.setAttribute("aria-label", "Menu");
     const status = h("div", { className: "menu-status", role: "status" });
     const reloadItem = h("button", { type: "button", className: "menu-item" }, `${ICONS.sync}<span class="js-reload-label">Reload app</span>`);
-    reloadItem.addEventListener("click", reloadFresh);
+    reloadItem.addEventListener("click", () => { reloadItem.classList.add("spinning"); reloadFresh(); });
     const blockItem = h("button", { type: "button", className: "menu-item" }, `${ICONS.block}<span>Block 1 hr</span>`);
     blockItem.addEventListener("click", () => { closeMenu(); startBlock(); });
     panel.append(status, reloadItem, blockItem);
@@ -206,6 +227,17 @@
       const a = h("a", { href: s.href }, `${ICONS.tab(s.icon)}<span>${s.tab}</span>`);
       if (id === here) a.setAttribute("aria-current", "page");
       tabbar.append(a);
+    });
+    // Light up the tapped tab straight away, before the next section has loaded.
+    tabbar.addEventListener("click", e => {
+      const a = e.target.closest("a");
+      if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+      tabbar.querySelectorAll("a").forEach(x => x.removeAttribute("aria-current"));
+      a.setAttribute("aria-current", "page");
+    });
+    window.addEventListener("pageshow", e => {   // back to this page from the browser's memory: put the tab right
+      if (!e.persisted) return;
+      tabbar.querySelectorAll("a").forEach((x, i) => (PHONE_ORDER[i] === here ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current")));
     });
     document.body.append(tabbar);
 
