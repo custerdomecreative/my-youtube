@@ -437,14 +437,45 @@
   // ---------- GitHub contents API ----------
   const toB64 = s => { const bytes = new TextEncoder().encode(s); let out = ""; for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(out); };
   const enc = p => p.split("/").map(encodeURIComponent).join("/");
-  const gh = (path, opts = {}, raw = false) => fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${enc(path)}`, {
+  const gh = (path, opts = {}, raw = false) => (opts.method && opts.method !== "GET" && (head = null), fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${enc(path)}`, {
     cache: "no-store", ...opts,
     headers: { Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
-  });
+  }));
   const fail = res => { throw new Error(res.status === 401 || res.status === 403 ? "setup" : "http"); };
+
+  // "Has anything changed?" in one tiny request: the repository's latest commit (a quick 304 when it hasn't
+  // moved). A folder listed at that same commit can't have changed since, so an unchanged repository costs
+  // one request per sync instead of one per folder (sources, voice inbox, saved quotes). Any write from
+  // here forgets the commit, so the next listing asks GitHub again.
+  const HEAD_KEY = "cp-head-v1", DIRS_KEY = "cp-dirs-v1";
+  let head = null;                       // latest commit, as checked at the start of this sync
+  let dirMemo = lsGet(DIRS_KEY, {});     // folder -> { head, entries: [[name, sha]] }
+  async function checkHead() {
+    head = null;
+    try {
+      const last = lsGet(HEAD_KEY, null);
+      const res = await fetch(`https://api.github.com/repos/${STATE_REPO}/commits/HEAD`, {
+        cache: "no-store",
+        headers: { Accept: "application/vnd.github.sha", Authorization: `Bearer ${token()}`, ...(last ? { "If-None-Match": `"${last}"` } : {}) },
+      });
+      if (res.status === 304 && last) head = last;
+      else if (res.ok) {
+        const sha = (await res.text()).trim();
+        if (/^[0-9a-f]{40}$/.test(sha)) { head = sha; lsSet(HEAD_KEY, sha); }
+      }
+    } catch (e) { /* folders are listed as before */ }
+    return head;
+  }
 
   // name -> blob sha for the files in a folder (empty if the folder doesn't exist yet).
   async function listDir(path) {
+    const memo = dirMemo[path], at = head;
+    if (at && memo && memo.head === at) return new Map(memo.entries);
+    const map = await listDirFresh(path);
+    if (at && head === at) { dirMemo[path] = { head: at, entries: [...map] }; lsSet(DIRS_KEY, dirMemo); }
+    return map;
+  }
+  async function listDirFresh(path) {
     const res = await gh(path);
     if (res.status === 404) {
       // Missing folder, or no access to the repository: probe the repository itself.
@@ -575,6 +606,7 @@
     busy = true;
     try {
       setStatus("syncing", "Syncing…");
+      await checkHead();
       await pull();
       if (dirty.sources.length) {
         const dir = await listDir(`${ROOT}/sources`);
