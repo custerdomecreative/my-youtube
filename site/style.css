@@ -292,3 +292,17 @@ html.blocked body > *:not(.blocked-screen) { display: none !important; }
   }
   .tabbar a[aria-current="page"] { color: var(--ink); font-weight: 700; }
 }
+
+/* --- Feels like an app --- */
+/* Switching sections: a quick cross-fade instead of a white flash, with the tab bar held still. */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.12s; }
+.tabbar { view-transition-name: tabbar; }
+::view-transition-group(tabbar) { animation: none; }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
+/* No grey flash on tap; the tapped tab lights up at once. */
+.tabbar a, .chrome-btn, .menu-item, .masthead, .sections a { -webkit-tap-highlight-color: transparent; }
+.tabbar a:active { color: var(--ink); }
+.tabbar a:active svg { transform: scale(0.92); }
+.js-reload.spinning svg, .menu-item.spinning svg { animation: margin-spin 0.8s linear infinite; }
+@keyframes margin-spin { to { transform: rotate(360deg); } }

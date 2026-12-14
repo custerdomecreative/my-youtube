@@ -43,13 +43,19 @@
   // under it. Offer the new data on the button instead.
   const busy = () => document.querySelector(".player iframe, .reader, .pseudo-fs");
   let offered = false;
-  function reloadOrOffer() {
+  function reloadOrOffer(label = "↻ New videos ready, tap to show") {
     if (!busy()) return location.reload();
     offered = true;
     btn.disabled = false;
     btn.classList.add("attention");
-    btn.textContent = "↻ New videos ready, tap to show";
+    btn.textContent = label;
   }
+  // The page opened with the copy kept on this device and a newer one has just arrived (datacache.js).
+  let dataTimer = null;
+  window.addEventListener("margin:data", () => {
+    clearTimeout(dataTimer);
+    dataTimer = setTimeout(() => { if (!polling) reloadOrOffer("↻ Newer edition ready, tap to show"); }, 400);
+  });
   const minutesLeft = () => {
     const last = Number(get(KEYS.last) || 0);
     return Math.ceil((last + COOLDOWN_MINUTES * 60000 - Date.now()) / 60000);
