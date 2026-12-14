@@ -75,7 +75,7 @@
     const until = Date.now() + 5 * 60000;
     while (Date.now() < until) {
       try { if (await dataUpdatedAt() >= since - 60000) return; } catch (e) { /* keep trying */ }
-      await sleep(5000);
+      await sleep(2000);
     }
   }
 
@@ -85,11 +85,11 @@
   async function poll(since) {
     if (polling) return;
     polling = true;
-    paint("Updating… (2–4 min)");
+    paint("Updating… (about a minute)");
     const deadline = since + 12 * 60000;
     try {
       while (Date.now() < deadline) {
-        await sleep(10000);
+        await sleep(4000);
         try {
           const res = await api(`/actions/workflows/${WORKFLOW}/runs?per_page=10`);
           if (!res.ok) continue;
