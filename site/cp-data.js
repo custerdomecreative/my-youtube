@@ -205,17 +205,44 @@
     if (!quiet) saveSource(src);
     return h;
   }
-  function deleteHighlight(sourceId, hid) {
-    const src = sources[sourceId], h = src && src.highlights.find(x => x.id === hid);
-    if (!h) return;
-    const ts = nowIso();
-    // Remember the deletion (by id and by the text's id) so a Kindle re-import doesn't bring it back.
-    src.deleted[hid] = ts; src.deleted[highlightId(src.id, h.text)] = ts;
-    src.highlights = src.highlights.filter(x => x.id !== hid);
-    delete review[hid];
+  function deleteHighlight(sourceId, hid) { deleteHighlights([{ sourceId, hid }]); }
+  // Several at once (Browse's "Select to delete"): each source is saved once, not once per highlight.
+  function deleteHighlights(list) {
+    const ts = nowIso(), touched = new Set();
+    for (const { sourceId, hid } of list) {
+      const src = sources[sourceId], h = src && src.highlights.find(x => x.id === hid);
+      if (!h) continue;
+      // Remember the deletion (by id and by the text's id) so a Kindle re-import doesn't bring it back.
+      src.deleted[hid] = ts; src.deleted[highlightId(src.id, h.text)] = ts;
+      src.highlights = src.highlights.filter(x => x.id !== hid);
+      delete review[hid];
+      touched.add(src);
+    }
+    if (!touched.size) return;
     dirty.review = true;
-    saveSource(src);
+    for (const src of touched) { src.updated = nowIso(); sources[src.id] = src; markDirty(src.id); }
+    persist();
+    emit();
     scheduleFlush(20000);
+  }
+  // Put back a highlight just deleted (the toast's Undo), with its review state. Its deletion marks are
+  // dropped and its time moved on, so a sync that already saw the deletion still keeps it.
+  function restoreHighlight(sourceId, h, reviewEntry) { restoreHighlights([{ sourceId, h, review: reviewEntry }]); }
+  function restoreHighlights(list) {
+    const touched = new Set(), t = nowIso();
+    for (const { sourceId, h, review: entry } of list) {
+      const src = sources[sourceId];
+      if (!src || src.highlights.some(x => x.id === h.id)) continue;
+      delete src.deleted[h.id]; delete src.deleted[highlightId(src.id, h.text)];
+      src.highlights.push({ ...h, updated: t });
+      if (entry) { review[h.id] = { ...entry, t: Date.now() }; dirty.review = true; }
+      touched.add(src);
+    }
+    if (!touched.size) return;
+    for (const src of touched) { src.updated = nowIso(); sources[src.id] = src; markDirty(src.id); }
+    persist();
+    emit();
+    scheduleFlush(2500);
   }
   // Title and author are only labels: the id never changes, so Kindle re-imports still find the book.
   function updateSource(sourceId, { title, author }) {
@@ -397,6 +424,36 @@
       out.push({ src, h });
     }
     return out.sort((a, b) => (a.h.created < b.h.created ? 1 : -1));
+  }
+
+  // Browsing: filter and sort a list of { src, h } (from search). Pure, so it can be tested.
+  //   opts: { source, via, show: "all"|"favourites"|"noted"|"unnoted"|"discarded", sort }
+  const SORTS = {
+    newest: (a, b) => (a.h.created < b.h.created ? 1 : a.h.created > b.h.created ? -1 : 0),
+    oldest: (a, b) => (a.h.created < b.h.created ? -1 : a.h.created > b.h.created ? 1 : 0),
+    changed: (a, b) => (a.h.updated < b.h.updated ? 1 : a.h.updated > b.h.updated ? -1 : 0),
+    longest: (a, b) => b.h.text.length - a.h.text.length,
+    shortest: (a, b) => a.h.text.length - b.h.text.length,
+  };
+  function readingKey(h) { const r = locRange(h.location); return r ? r[0] : (typeof h.page === "number" ? h.page * 1000 : Infinity); }
+  function browse(items, opts = {}, reviewMap = review) {
+    const show = opts.show || "all";
+    const out = items.filter(({ src, h }) => {
+      if (opts.source && src.id !== opts.source) return false;
+      if (opts.via && (h.via || "manual") !== opts.via) return false;
+      if (show === "favourites" && !h.favourite) return false;
+      if (show === "noted" && !(h.note && !isMarkerNote(h.note))) return false;
+      if (show === "unnoted" && h.note && !isMarkerNote(h.note)) return false;
+      if (show === "discarded" && !(reviewMap[h.id] && reviewMap[h.id].state === "discarded")) return false;
+      return true;
+    });
+    if (opts.sort === "book") {
+      const title = s => norm(s.title).replace(/^(the|a|an) /, "");
+      return out.sort((a, b) => (a.src.id === b.src.id
+        ? (a.src.kind === "thoughts" ? SORTS.newest(a, b) : (readingKey(a.h) - readingKey(b.h)) || SORTS.oldest(a, b))
+        : (a.src.kind === "thoughts") - (b.src.kind === "thoughts") || (title(a.src) < title(b.src) ? -1 : title(a.src) > title(b.src) ? 1 : (a.src.id < b.src.id ? -1 : 1))));
+    }
+    return out.sort(SORTS[opts.sort] || SORTS.newest);
   }
 
   // ---------- merging (two devices, or this device and the repo) ----------
@@ -697,8 +754,8 @@
   return {
     THOUGHTS_ID, DAILY_MAX, hasToken: () => !!token(), init, sync, onChange, onStatus, getStatus, pendingCount, isDirty: id => dirty.sources.includes(id),
     // sources and highlights
-    allSources, getSource, ensureSource, saveSource, attachVoice, detachVoice, isMarkerNote, updateSource, bulkTag, tidyTitles, cleanTitle, cleanAuthor, makeHighlight, addHighlight, updateHighlight, setTidiedNote, deleteHighlight, setCover, findHighlight,
-    allHighlights, allTags, lastHighlighted, sortedHighlights, hasHighlightData, search,
+    allSources, getSource, ensureSource, saveSource, attachVoice, detachVoice, isMarkerNote, updateSource, bulkTag, tidyTitles, cleanTitle, cleanAuthor, makeHighlight, addHighlight, updateHighlight, setTidiedNote, deleteHighlight, deleteHighlights, restoreHighlight, restoreHighlights, setCover, findHighlight,
+    allHighlights, allTags, lastHighlighted, sortedHighlights, hasHighlightData, search, browse,
     // review
     getReview, reviewAction, undoReview, restoreToReview, dailyQueue, reviewedToday, pickDaily, nextReview,
     // front page

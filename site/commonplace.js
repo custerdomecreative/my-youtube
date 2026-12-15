@@ -22,7 +22,9 @@
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const go = (name, arg) => { location.hash = "#" + name + (arg ? "/" + encodeURIComponent(arg) : ""); };
 
-  const ui = { editors: 0, reviewing: false, search: { q: "", tags: new Set(), shown: 40 } };
+  const BROWSE = "cp-browse-v1";   // the chosen sort, kept on this device
+  const ui = { editors: 0, reviewing: false, search: { q: "", tags: new Set(), shown: 40, source: "", via: "", show: "all",
+    sort: (() => { try { return localStorage.getItem(BROWSE) || "newest"; } catch (e) { return "newest"; } })(), selecting: false, picked: new Set() } };
 
   // For cp-suggest.js: the same element helper, toasts, and a way to hold off background redraws.
   window.CPUI = { el: (...a) => el(...a), toast: (...a) => toast(...a), hold: () => { ui.editors++; let done = false; return () => { if (!done) { done = true; ui.editors = Math.max(0, ui.editors - 1); } }; } };
@@ -138,6 +140,19 @@
     setTimeout(() => { if (wrap.isConnected && !wrap.contains(document.activeElement)) note.focus(); }, 0);
     return wrap;
   }
+  // Delete highlights, with Undo on the toast that puts them back (review state included).
+  function deleteWithUndo(hids, after) {
+    const gone = [];
+    for (const hid of hids) {
+      const f = CP.findHighlight(hid);
+      if (f) gone.push({ sourceId: f.src.id, h: JSON.parse(JSON.stringify(f.h)), review: CP.getReview(hid) });
+    }
+    if (!gone.length) return;
+    CP.deleteHighlights(gone.map(g => ({ sourceId: g.sourceId, hid: g.h.id })));
+    if (after) after();
+    const what = gone.length === 1 ? "Highlight" : plural(gone.length, "highlight");
+    toast(`${what} deleted`, () => { CP.restoreHighlights(gone); toast(`${what} restored`); render(); });
+  }
   function starButton(sid, hid) {
     const cur = () => CP.findHighlight(hid);
     const b = el("button", { type: "button", class: "star", "aria-label": "Favourite" });
@@ -150,12 +165,24 @@
   function highlightCard(hid, opts = {}) {
     const card = el("article", { class: "hl" });
     let editing = false;
+    // While choosing highlights, a tap anywhere on the card picks it (the book link doesn't open).
+    if (opts.select) card.addEventListener("click", e => {
+      if (e.target.closest("label.pick, .star")) return;
+      e.preventDefault(); opts.select.toggle(hid); draw();
+    });
     function draw() {
       const f = CP.findHighlight(hid);
       if (!f) return card.remove();
       const { src, h } = f, rv = CP.getReview(h.id), discarded = !!(rv && rv.state === "discarded");
-      card.className = "hl" + (discarded ? " discarded" : "");
+      const sel = opts.select, picked = !!(sel && sel.has(h.id));
+      card.className = "hl" + (discarded ? " discarded" : "") + (sel ? " selectable" : "") + (picked ? " picked" : "");
       card.replaceChildren();
+      if (sel) {
+        const box = el("input", { type: "checkbox", "aria-label": "Select this highlight" });
+        box.checked = picked;
+        box.addEventListener("change", () => { sel.toggle(h.id); draw(); });
+        card.append(el("label", { class: "pick" }, box, el("span", { text: picked ? "Selected" : "Select" })));
+      }
       if (opts.showSource) card.append(el("a", { class: "hl-src", href: `#library/${encodeURIComponent(src.id)}` }, coverEl(src, "cover"), el("span", {}, el("b", { text: src.title }), src.author ? " · " + src.author : "")));
       card.append(el("div", { class: "hl-top" }, el("p", { class: "passage" }, markText(h.text, opts.terms)), starButton(src.id, h.id)));
       if (h.note) card.append(el("div", { class: "note" }, markText(h.note, opts.terms)));
@@ -164,10 +191,12 @@
       if (h.tags.length) card.append(el("div", { class: "tags" }, h.tags.map(t => el("span", { class: "tag", text: t }))));
       const bits = [h.location, h.page != null ? `p. ${h.page}` : null, VIA[h.via], h.voice ? "Voice note" : null, discarded ? "Not in review" : null].filter(Boolean);
       if (bits.length) card.append(el("div", { class: "meta-line", text: bits.join(" · ") }));
+      if (sel) return;   // choosing highlights: no edit buttons in the way
       if (editing) card.append(editor(src, h, { onDone: r => { editing = false; if (r.deleted) card.remove(); else draw(); } }));
       else card.append(el("div", { class: "hl-actions" },
         el("button", { class: "btn small", type: "button", text: h.note ? "Edit note & tags" : "Add note & tags", onclick: () => { editing = true; draw(); } }),
-        discarded && el("button", { class: "btn small", type: "button", text: "Back in review", onclick: () => { CP.restoreToReview(h.id); toast("Back in review"); draw(); } })));
+        discarded && el("button", { class: "btn small", type: "button", text: "Back in review", onclick: () => { CP.restoreToReview(h.id); toast("Back in review"); draw(); } }),
+        opts.deletable && el("button", { class: "btn small danger", type: "button", text: "Delete", onclick: () => deleteWithUndo([h.id], () => card.remove()) })));
     }
     draw();
     return card;
@@ -541,29 +570,89 @@ completion(s ? JSON.stringify({ text: s, url: (c && c.href) || location.href, ti
     if (ui.editors === 0 && ["library", "review", "search", "web"].includes(parseRoute().name)) render();
   });
 
-  // ---------- Search ----------
+  // ---------- Browse: search, filter, sort, and delete highlights ----------
+  const SORT_LABELS = { newest: "Newest first", oldest: "Oldest first", book: "By book", changed: "Recently changed", longest: "Longest first", shortest: "Shortest first" };
+  const SHOW_LABELS = { all: "All highlights", favourites: "Favourites ★", noted: "With my note", unnoted: "Without a note", discarded: "Not in review" };
   function searchView() {
     const s = ui.search;
-    const results = el("div"), filters = el("div", { class: "filters" });
+    const results = el("div"), filters = el("div", { class: "filters" }), controls = el("div", { class: "browse-controls" }), bar = el("div");
     const input = el("input", { type: "search", placeholder: "Search highlights, notes, books, tags", value: s.q, "aria-label": "Search", autocomplete: "off" });
+    // A filter left on a book or kind that has since gone is dropped rather than showing nothing.
+    if (s.source && !CP.getSource(s.source)) s.source = "";
+    let hits = [];
+    const selectEl = (label, value, options, onchange) => {
+      const node = el("select", { class: "field", "aria-label": label }, options.map(([v, t]) => el("option", { value: v, text: t })));
+      node.value = value;
+      node.addEventListener("change", () => onchange(node.value));
+      return node;
+    };
+    const filtered = () => s.q || s.tags.size || s.source || s.via || s.show !== "all";
+    function drawControls() {
+      const all = CP.allHighlights();
+      const books = CP.allSources().filter(x => x.highlights.length).sort((a, b) => (CP.norm(a.title) < CP.norm(b.title) ? -1 : 1));
+      const kinds = [...new Set(all.map(({ h }) => h.via || "manual"))].filter(v => VIA[v]);
+      const set = k => v => { s[k] = v; s.shown = 40; if (k === "sort") { try { localStorage.setItem(BROWSE, v); } catch (e) {} } drawControls(); drawResults(); };
+      controls.replaceChildren(
+        el("div", { class: "browse-row" },
+          selectEl("Sort", s.sort, Object.entries(SORT_LABELS), set("sort")),
+          selectEl("Show", s.show, Object.entries(SHOW_LABELS), set("show"))),
+        el("div", { class: "browse-row" },
+          selectEl("Book or article", s.source, [["", "All books and articles"], ...books.map(b => [b.id, `${b.title} (${b.highlights.length})`])], set("source")),
+          kinds.length > 1 && selectEl("Where from", s.via, [["", "From anywhere"], ...kinds.map(v => [v, VIA[v]])], set("via"))),
+        el("div", { class: "row" },
+          filtered() && el("button", { class: "btn small", type: "button", text: "Clear filters", onclick: () => {
+            Object.assign(s, { q: "", source: "", via: "", show: "all", shown: 40 }); s.tags.clear(); input.value = ""; drawControls(); drawFilters(); drawResults();
+          } }),
+          el("button", { class: "btn small" + (s.selecting ? " primary" : ""), type: "button", text: s.selecting ? "Done selecting" : "Select to delete",
+            onclick: () => { s.selecting = !s.selecting; s.picked.clear(); drawControls(); drawResults(); } })));
+    }
     function drawFilters() {
       const tags = [...CP.allTags()].sort((a, b) => b[1] - a[1]).slice(0, 40);
       filters.replaceChildren(...tags.map(([t, n]) => el("button", { type: "button", class: "tag", "aria-pressed": String(s.tags.has(t)),
-        onclick: () => { s.tags.has(t) ? s.tags.delete(t) : s.tags.add(t); s.shown = 40; drawFilters(); drawResults(); } }, t, el("span", { class: "count", text: n }))));
+        onclick: () => { s.tags.has(t) ? s.tags.delete(t) : s.tags.add(t); s.shown = 40; drawControls(); drawFilters(); drawResults(); } }, t, el("span", { class: "count", text: n }))));
+    }
+    // The bar at the bottom while choosing: how many, select all that match, delete.
+    function drawBar() {
+      for (const id of [...s.picked]) if (!CP.findHighlight(id)) s.picked.delete(id);
+      if (!s.selecting) return bar.replaceChildren();
+      const n = s.picked.size, allPicked = hits.length > 0 && hits.every(({ h }) => s.picked.has(h.id));
+      bar.replaceChildren(el("div", { class: "select-bar" },
+        el("span", { class: "select-count", text: n ? `${n} selected` : "Tap highlights to select" }),
+        el("button", { class: "btn small", type: "button", text: allPicked ? "Select none" : `Select all ${hits.length}`, disabled: !hits.length, onclick: () => {
+          if (allPicked) s.picked.clear(); else hits.forEach(({ h }) => s.picked.add(h.id));
+          drawResults();
+        } }),
+        el("button", { class: "btn small danger-fill", type: "button", text: n ? `Delete ${n}` : "Delete", disabled: !n, onclick: () => {
+          if (n > 1 && !confirm(`Delete ${plural(n, "highlight")}? You can undo this for a few seconds afterwards.`)) return;
+          const ids = [...s.picked];
+          s.picked.clear(); s.selecting = false;
+          deleteWithUndo(ids, () => { drawControls(); drawResults(); });
+        } })));
     }
     function drawResults() {
-      const hits = CP.search(s.q, [...s.tags]);
+      hits = CP.browse(CP.search(s.q, [...s.tags]), { source: s.source, via: s.via, show: s.show, sort: s.sort });
       const terms = CP.norm(s.q).split(" ").filter(Boolean);
+      const select = s.selecting ? { has: id => s.picked.has(id), toggle: id => { s.picked.has(id) ? s.picked.delete(id) : s.picked.add(id); drawBar(); } } : null;
+      let lastSource = null;
+      const cards = [];
+      for (const { src, h } of hits.slice(0, s.shown)) {
+        // Sorted by book: a small heading where each book starts.
+        if (s.sort === "book" && !s.source && src.id !== lastSource) cards.push(el("h3", { class: "browse-book", text: src.title }));
+        lastSource = src.id;
+        cards.push(highlightCard(h.id, { showSource: s.sort !== "book" && !s.source, terms, deletable: true, select }));
+      }
       results.replaceChildren(
-        el("p", { class: "count-line", text: s.q || s.tags.size ? plural(hits.length, "result") : plural(hits.length, "highlight") }),
-        el("div", { class: "stack" }, hits.slice(0, s.shown).map(({ h }) => highlightCard(h.id, { showSource: true, terms }))),
+        el("p", { class: "count-line", text: filtered() ? plural(hits.length, "result") : plural(hits.length, "highlight") }),
+        hits.length ? el("div", { class: "stack" }, cards)
+          : el("p", { class: "hint", text: filtered() ? "Nothing matches these filters." : "No highlights yet." }),
         hits.length > s.shown && el("div", { class: "row", style: "justify-content:center; margin-top:14px" },
           el("button", { class: "btn", type: "button", text: "Show more", onclick: () => { s.shown += 40; drawResults(); } })));
+      drawBar();
     }
     let t = null;
-    input.addEventListener("input", () => { s.q = input.value; s.shown = 40; clearTimeout(t); t = setTimeout(drawResults, 100); });
-    drawFilters(); drawResults();
-    return el("div", {}, input, filters, results);
+    input.addEventListener("input", () => { s.q = input.value; s.shown = 40; clearTimeout(t); t = setTimeout(() => { drawControls(); drawResults(); }, 100); });
+    drawControls(); drawFilters(); drawResults();
+    return el("div", {}, input, controls, filters, results, bar);
   }
 
   // ---------- Import (Kindle My Clippings.txt, or a book's notes exported from the Kindle app) ----------
