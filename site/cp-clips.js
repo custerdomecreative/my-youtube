@@ -12,6 +12,13 @@
 // Each article is a source like a book (kind "article": title, "Byline · Site", link), found again by its link,
 // so every quote from one article lands together. Quotes go into the Library, Search and the Daily Review.
 //
+// Takeaways from a reading chat with Claude come in the same way: the chat ends a session with
+//   Takeaway · <Book title>
+//   two or three lines in Aaron's own voice
+// and he shares that (or copies it and shares) to Save quote. A takeaway isn't a quote from an article: it is
+// filed as an entry on that book (marked "Reading chat"), or on the "now reading" book when the title doesn't
+// match one in the library, or in My thoughts when there's neither.
+//
 //   commonplace/clips/*.json    written by the Shortcut; removed here once the quote is safely in its source file
 (function (root, factory) {
   const api = factory();
@@ -130,6 +137,42 @@
     return { text, url, title: c.title || hint || "", site: c.site, author: c.author };
   }
 
+  // ---------- takeaways from a reading chat ----------
+  // "Takeaway · Dune by Frank Herbert\nLine one.\nLine two." -> { book, author, text }, or null when there's no
+  // takeaway heading. The heading can be anywhere (a whole message shared), and the last one wins. Markdown that
+  // Claude's app copies along (**bold**, # headings, > quotes, - bullets) is dropped.
+  const TAKEAWAY = /^[ \t>#*_-]*takeaway\b[ \t*_]*(?:(?:[·•:|]|[-–—])[ \t]*(.*?))?[ \t*_]*$/gim;
+  function parseTakeaway(raw) {
+    const s = String(raw || "").replace(/\r\n?/g, "\n");
+    let m, last = null;
+    TAKEAWAY.lastIndex = 0;
+    while ((m = TAKEAWAY.exec(s))) last = { at: m.index + m[0].length, head: (m[1] || "").replace(/[*_]+/g, "").trim() };
+    if (!last) return null;
+    let head = last.head, body = s.slice(last.at);
+    // All on one line: "Takeaway · Dune: the desert teaches patience." The book is before the first ": ".
+    if (!body.trim() && head.includes(": ")) { const i = head.indexOf(": "); body = head.slice(i + 2); head = head.slice(0, i); }
+    const text = body.split("\n").map(l => l.replace(/^[ \t]*(?:>|[-*•]|\d+[.)])[ \t]+/, "").replace(/\*\*|__/g, "").trim())
+      .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    if (!text) return null;
+    head = head.replace(/^[“"‘'*_]+|[”"’'*_.:]+$/g, "").trim();
+    const by = head.match(/^(.*\S)\s+by\s+(.+)$/i);
+    return { book: by ? by[1].trim() : head, author: by ? by[2].trim() : "", text };
+  }
+  // The library's book that a takeaway names: the same title, ignoring case, punctuation, a leading "The" and a
+  // subtitle on either side. null when no book matches or the match isn't unique.
+  const titleKey = t => String(t || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, "")
+    .replace(/[^a-z0-9]+/g, " ").trim().replace(/^(the|a|an) /, "");
+  function bookFor(name, sources) {
+    const k = titleKey(name);
+    if (k.length < 2) return null;
+    const books = sources.filter(s => s.kind === "book");
+    const exact = books.filter(s => titleKey(s.title) === k);
+    if (exact.length === 1) return exact[0];
+    if (exact.length > 1) return null;
+    const near = books.filter(s => { const t = titleKey(s.title); return t.length >= 4 && k.length >= 4 && (t.startsWith(k + " ") || k.startsWith(t + " ")); });
+    return near.length === 1 ? near[0] : null;
+  }
+
   // A clip as the Shortcut or bookmarklet sends it -> { text, note, url, title, author, at, titleGuessed } ready
   // to save, or null. Plain text (an older or hand-made Shortcut) is taken as the quote alone.
   function parseClip(raw, at, known) {
@@ -139,6 +182,11 @@
     try { c = JSON.parse(s); } catch (e) { c = { text: s }; }
     if (typeof c === "string") { try { c = JSON.parse(c); } catch (e) { c = { text: c }; } }   // a Shortcut that encoded the JSON twice
     if (!c || typeof c !== "object") return null;
+    // A takeaway from a reading chat: what was shared first, then the clipboard (the Copy, then Share route).
+    for (const part of [c.text, Array.isArray(c.shared) ? c.shared.join("\n") : c.shared, c.clipboard]) {
+      const tk = parseTakeaway(part);
+      if (tk) return { takeaway: true, text: tk.text, book: tk.book, author: tk.author, at: c.at || at || new Date().toISOString() };
+    }
     if (!c.text && ("shared" in c || "clipboard" in c)) c = { ...c, ...fromShare(c, known) };
     else if (c.text && !c.url && urlsIn(c.text).length) c = { ...c, url: urlsIn(c.text)[0], text: withoutUrls(c.text) };
     const text = cleanQuote(c.text || c.quote || c.selection);
@@ -164,12 +212,13 @@
   }
 
   // ---------- browser part ----------
-  if (typeof window === "undefined" || typeof CP === "undefined") return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl };
+  if (typeof window === "undefined" || typeof CP === "undefined") return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl, parseTakeaway, bookFor };
 
   const DIR = "commonplace/clips";
 
   // Save one clip into its article. Returns { src, h, added } (added false if that quote was already there).
   function save(clip, { keepDeleted = false } = {}) {
+    if (clip.takeaway) return saveTakeaway(clip, { keepDeleted });
     const where = sourceFor(clip, CP.allSources());
     const src = CP.getSource(where.id) || CP.ensureSource({ id: where.id, kind: "article", title: clip.title, author: clip.author, url: clip.url, cover: "" });
     const id = CP.highlightId(src.id, clip.text);
@@ -183,6 +232,18 @@
     }
     const h = CP.addHighlight(src, { id, text: clip.text, note: clip.note, via: "article", created: clip.at });
     return { src, h, added: true };
+  }
+
+  // A takeaway goes on the book it names, else the book he's reading now, else My thoughts.
+  function saveTakeaway(clip, { keepDeleted = false } = {}) {
+    const reading = CP.nowReading();
+    const src = bookFor(clip.book, CP.allSources()) || (reading && reading.src) || CP.ensureSource({ kind: "thoughts", title: "My thoughts" });
+    const id = CP.highlightId(src.id, clip.text);
+    const had = src.highlights.find(h => h.id === id);
+    if (had) return { src, h: had, added: false, takeaway: true };
+    if (keepDeleted && src.deleted && src.deleted[id]) return { src, h: null, added: false, takeaway: true };
+    const h = CP.addHighlight(src, { id, text: clip.text, via: "chat", created: clip.at });
+    return { src, h, added: true, takeaway: true };
   }
 
   // Whether a passage is already saved anywhere (so an old clipboard isn't saved again as a new quote).
@@ -224,5 +285,5 @@
   }
   CP.onStatus(s => { if (s.state === "synced") run(); });
 
-  return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl, save, run, onSaved };
+  return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl, parseTakeaway, bookFor, save, run, onSaved };
 });

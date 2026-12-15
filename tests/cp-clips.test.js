@@ -56,6 +56,31 @@ assert.strictEqual(a.text, "Finishing something after the identity behind it has
 assert.strictEqual(a.title, "Saved quotes"); assert.strictEqual(a.url, null);
 assert.strictEqual(pure.titleFromUrl("https://bbc.co.uk/news/articles/c4g7xk2"), "");
 
+// Takeaways from a reading chat with Claude.
+let tk = pure.parseTakeaway("**Takeaway · Dune by Frank Herbert**\n- Fear is about losing control, not pain.\n- Paul's calm is learned, not given.");
+assert.deepStrictEqual(tk, { book: "Dune", author: "Frank Herbert", text: "Fear is about losing control, not pain.\nPaul's calm is learned, not given." });
+tk = pure.parseTakeaway("Some back and forth first.\n\n## Takeaway — The Count of Monte Cristo\nRevenge costs Dantès the years it was meant to repay.");
+assert.strictEqual(tk.book, "The Count of Monte Cristo"); assert.strictEqual(tk.text, "Revenge costs Dantès the years it was meant to repay.");
+tk = pure.parseTakeaway("Takeaway · Dune: Patience is a kind of strength.");
+assert.deepStrictEqual(tk, { book: "Dune", author: "", text: "Patience is a kind of strength." });
+assert.strictEqual(pure.parseTakeaway("Takeaway"), null);                       // a heading with nothing under it
+assert.strictEqual(pure.parseTakeaway("My main takeaway is that he lies."), null);   // the word in a sentence isn't a heading
+assert.strictEqual(pure.parseTakeaway("The general who wins makes many calculations."), null);
+// Shared from Claude's app, with or without an old clipboard; or copied, then shared.
+let tc = pure.parseClip(JSON.stringify({ shared: "Takeaway · Dune\nPatience is a kind of strength.", clipboard: "Something unrelated I copied earlier." }), "2026-12-15T23:40:00.000Z");
+assert.deepStrictEqual(tc, { takeaway: true, text: "Patience is a kind of strength.", book: "Dune", author: "", at: "2026-12-15T23:40:00.000Z" });
+tc = pure.parseClip(JSON.stringify({ shared: "https://claude.ai/chat/abc", clipboard: "Takeaway · Dune\nPatience is a kind of strength." }));
+assert.strictEqual(tc.takeaway, true); assert.strictEqual(tc.book, "Dune");
+// Matching the book in the library.
+const lib = [{ id: "b1", kind: "book", title: "Dune" }, { id: "b2", kind: "book", title: "The Count of Monte Cristo" },
+  { id: "b3", kind: "book", title: "Thinking, Fast and Slow" }, { id: "a1", kind: "article", title: "Dune review" }];
+assert.strictEqual(pure.bookFor("dune", lib).id, "b1");
+assert.strictEqual(pure.bookFor("Count of Monte Cristo", lib).id, "b2");
+assert.strictEqual(pure.bookFor("Thinking Fast and Slow", lib).id, "b3");
+assert.strictEqual(pure.bookFor("Thinking, Fast and Slow: A Summary", lib).id, "b3");
+assert.strictEqual(pure.bookFor("Middlemarch", lib), null);
+assert.strictEqual(pure.bookFor("", lib), null);
+
 // In the browser: filing, de-duplicating, and clearing the inbox only once saved.
 global.window = global;
 delete require.cache[require.resolve(SITE + "cp-clips.js")];
@@ -102,6 +127,24 @@ CP.isDirty = id => dirtyIds.has(id);
   await C.run({ force: true });
   assert.strictEqual(CP.getSource(arts[0].id).highlights.length, 1);
   assert.strictEqual(C.save(C.parseClip(JSON.stringify({ text: h.text, url: arts[0].url, title: "On Progress" }))).added, true);
+  // Takeaways: onto the named book, else the book being read now, else My thoughts. Never twice.
+  const dune = CP.ensureSource({ kind: "book", title: "Dune", author: "Frank Herbert" });
+  CP.addHighlight(dune, { text: "I must not fear.", via: "kindle", created: "2026-12-01T10:00:00.000Z" });
+  const mc = CP.ensureSource({ kind: "book", title: "The Count of Monte Cristo", author: "Alexandre Dumas" });
+  CP.addHighlight(mc, { text: "Wait and hope.", via: "kindle", created: "2026-12-14T10:00:00.000Z" });
+  CP.pinNowReading(mc.id);   // Set as now reading
+  saved = [];
+  files["commonplace/clips/20261215-234000+0000.json"] = JSON.stringify({ shared: "**Takeaway · Dune**\nFear is about losing control.", clipboard: "" });
+  files["commonplace/clips/20261215-234100+0000.json"] = JSON.stringify({ shared: "Takeaway · Some Book I Never Imported\nRevenge costs the years it repays.", clipboard: "" });
+  files["commonplace/clips/20261215-234200+0000.json"] = JSON.stringify({ shared: "Takeaway · Dune\nFear is about losing control.", clipboard: "" });
+  await C.run({ force: true });
+  const dh = CP.getSource(dune.id).highlights.filter(x => x.via === "chat");
+  assert.strictEqual(dh.length, 1, "same takeaway shared twice is saved once");
+  assert.strictEqual(dh[0].text, "Fear is about losing control.");
+  assert.strictEqual(CP.getSource(mc.id).highlights.filter(x => x.via === "chat").length, 1, "unknown title goes to the book being read now");
+  assert.strictEqual(saved.length, 2); assert.ok(saved.every(r => r.takeaway));
+  assert.strictEqual(CP.allSources().filter(s => s.kind === "article" && s.title === "Saved quotes").length, 0, "a takeaway is not a saved quote");
+  assert.deepStrictEqual(Object.keys(files).filter(f => f.includes("20261215")), [], "files cleared once saved");
   // isDirty is exported from the data layer.
   assert.strictEqual(typeof realDirty, "function");
   console.log("cp-clips: all passed");
