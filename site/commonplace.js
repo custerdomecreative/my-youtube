@@ -18,7 +18,7 @@
     for (const kid of kids.flat()) if (kid != null && kid !== false) node.append(kid.nodeType ? kid : document.createTextNode(kid));
     return node;
   }
-  const VIA = { kindle: "Kindle", photo: "Photo", manual: "Typed", dictation: "Spoken", article: "Article" };
+  const VIA = { kindle: "Kindle", photo: "Photo", manual: "Typed", dictation: "Spoken", article: "Article", chat: "Reading chat" };
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const go = (name, arg) => { location.hash = "#" + name + (arg ? "/" + encodeURIComponent(arg) : ""); };
 
@@ -508,6 +508,7 @@ completion(s ? JSON.stringify({ text: s, url: (c && c.href) || location.href, ti
       el("details", { class: "panel shortcut-help", open: true }, el("summary", { text: "iPhone, iPad and the Mac: the Save quote Shortcut" }),
         el("p", { class: "hint", text: "In Safari: select the passage, tap Safari's Share button, then Save quote." }),
         el("p", { class: "hint", text: "In the NYT app or any other app: select the passage and tap Copy, then tap the article's Share button, then Save quote. (If the app offers Share right on the selection, that works too, with no Copy.) From ChatGPT or Claude, share the selected text; quotes with no link go into “Saved quotes”." }),
+        el("p", { class: "hint", text: "Reading chat takeaways: when a chat with Claude ends with a “Takeaway · Book title” heading and a few lines, share that message (or copy it, then share) to Save quote. It's filed on that book, or on the book you're reading now if the title doesn't match one, marked “Reading chat”." }),
         el("p", { class: "hint", text: "Nothing opens: the quote goes straight into your private repository and turns up here next time Commonplace syncs. A quote you've already saved is never saved twice, so an old clipboard can't sneak in." }),
         el("p", { class: "hint", text: "Quickest setup: duplicate your Voice note Shortcut (it already has the token) and change a few steps." }),
         el("ol", {},
@@ -534,7 +535,9 @@ completion(s ? JSON.stringify({ text: s, url: (c && c.href) || location.href, ti
         el("b", { text: s.title }), el("span", { class: "hint", text: " " + [s.author, plural(s.highlights.length, "quote")].filter(Boolean).join(" · ") })))));
   }
   if (window.CPClips) CPClips.onSaved(list => {
-    toast(list.length === 1 ? `Quote saved from ${list[0].src.title}` : `${plural(list.length, "quote")} saved from articles`);
+    const tk = list.filter(r => r.takeaway), quotes = list.filter(r => !r.takeaway);
+    toast([tk.length && (tk.length === 1 ? `Takeaway saved to ${tk[0].src.title}` : `${plural(tk.length, "takeaway")} saved from reading chats`),
+      quotes.length && (quotes.length === 1 ? `Quote saved from ${quotes[0].src.title}` : `${plural(quotes.length, "quote")} saved from articles`)].filter(Boolean).join(". "));
     if (ui.editors === 0 && ["library", "review", "search", "web"].includes(parseRoute().name)) render();
   });
 

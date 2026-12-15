@@ -200,6 +200,22 @@ Review like any highlight.
 
 Setup for both is in the app: Add → Save quotes from articles.
 
+### Takeaways from a reading chat with Claude
+
+A reading chat (the Reading button on the Claude widget) is for thinking a book
+through out loud; only its short takeaway is kept. The chat ends a session with:
+
+```
+Takeaway · Book title
+Two or three lines in your own voice.
+```
+
+Share that message to **Save quote** (or copy it, then share anything). Text with a
+`Takeaway` heading isn't treated as a quote: it's filed as an entry on that book
+(marked "Reading chat"), matched by title ignoring case, punctuation, a leading
+"The" and subtitles. If no book matches, it goes on the "now reading" book, and if
+there's none, into My thoughts. The same takeaway shared twice is saved once.
+
 ### Voice notes while reading on the Kindle (iPhone / Apple Watch)
 
 Highlight on the Kindle as usual, then speak your thought into a **Voice note**
