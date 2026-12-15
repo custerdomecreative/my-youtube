@@ -116,7 +116,15 @@ Each device drops the kept copies on its next visit and goes back to plain pages
 `commonplace.html` is a private, Readwise-style place for highlights from the
 Kindle, physical books, articles and spoken or typed thoughts. It has four
 views: **Review** (the daily set), **Library** (books with covers and their
-highlights), **Add** and **Search**.
+highlights), **Add** and **Browse**.
+
+**Browse** (`#search`) searches every highlight, sorts them (newest, oldest, by
+book in reading order, recently changed, longest or shortest; the sort is kept
+on the device) and filters them by book or article, where they came from
+(Kindle, typed, spoken, article, reading chat), favourites, with or without a
+note, not in review, and tags. Each highlight has a Delete button, and
+**Select to delete** picks several (or all that match) to delete together.
+Every delete can be undone from the toast for a few seconds.
 
 **Nothing you highlight or write is ever published.** It lives in the private
 repository `custerdomecreative/my-youtube-state`, in a `commonplace/` folder
@@ -179,7 +187,7 @@ The page opens with your words in the box; tap **Save**. They're filed under
 Select a passage in an article and send it to Commonplace in one step
 (`site/cp-clips.js`). Each article becomes a source in the Library like a book
 (title, "Byline · Site", and an Open article link), found again by its link so
-every quote from one piece lands together. Quotes go into Search and the Daily
+every quote from one piece lands together. Quotes go into Browse and the Daily
 Review like any highlight.
 
 - **iPhone, iPad, Safari on the Mac:** a **Save quote** Shortcut in the Share

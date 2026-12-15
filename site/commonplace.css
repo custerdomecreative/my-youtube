@@ -181,3 +181,24 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .clip-saved .kicker { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, inherit); margin: 0 0 10px; }
 .web-src { display: block; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; }
 .web-src .hint { margin: 0; }
+
+/* Browse: sort, filter, select to delete */
+.browse-controls { display: grid; gap: 8px; margin: 10px 0 0; }
+.browse-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.browse-row:has(> :only-child) { grid-template-columns: 1fr; }
+.browse-controls select.field { padding: 8px 10px; font-size: 15px; min-height: 40px; }
+.browse-book { font-family: var(--serif); font-size: 19px; font-weight: 600; margin: 14px 0 -2px; }
+.browse-book:first-child { margin-top: 0; }
+.hl.selectable { cursor: pointer; }
+.hl.picked { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.pick { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin: -2px 0 8px; cursor: pointer; }
+.pick input { width: 20px; height: 20px; accent-color: var(--danger); margin: 0; }
+.hl.picked .pick { color: var(--danger); font-weight: 600; }
+.select-bar {
+  position: sticky; bottom: calc(var(--tabbar-h, 0px) + 8px); z-index: 20; margin-top: 14px;
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+}
+.select-count { flex: 1; font-size: 14px; font-weight: 600; min-width: 8em; }
+.btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; }
+.btn.danger-fill:disabled { background: transparent; color: var(--danger); }
