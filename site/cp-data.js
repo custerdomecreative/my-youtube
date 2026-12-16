@@ -18,11 +18,12 @@
   const ROOT = "commonplace";
   const REVIEW_PATH = `${ROOT}/review.json`;
   const TOKEN_KEY = "gh-token-v1";
-  const K = { sources: "cp-sources-v1", review: "cp-review-v1", shas: "cp-shas-v1", dirty: "cp-dirty-v1", today: "cp-today-v1" };
+  const K = { sources: "cp-sources-v1", review: "cp-review-v1", shas: "cp-shas-v1", dirty: "cp-dirty-v1", today: "cp-today-v1", goodreads: "cp-goodreads-v1" };
   const DAILY_MAX = 7;
   const THOUGHTS_ID = "src_my-thoughts";
   const TODAY = "_today";   // key in review.json for the day's shared set
-  const NOW_READING = "_nowReading";   // key in review.json for the pinned book: { sourceId | null, t }
+  const NOW_READING = "_nowReading";   // key in review.json for the pinned book: { sourceId | null, t, via? }
+  const GOODREADS_PATH = `${ROOT}/goodreads.json`;   // the Goodreads currently-reading shelf (scripts/goodreads.py)
 
   // ---------- small helpers ----------
   const ls = () => { try { return typeof localStorage !== "undefined" ? localStorage : null; } catch (e) { return null; } };
@@ -388,8 +389,8 @@
   // The pin lives in review.json under a reserved key and merges like any review entry (the later change wins),
   // so it follows you between devices. Unpinning is saved as { sourceId: null } so it syncs too.
   const pinnedSourceId = () => { const p = review[NOW_READING]; return p && p.sourceId && sources[p.sourceId] ? p.sourceId : null; };
-  function setPin(sourceId) {
-    review[NOW_READING] = { sourceId, t: Date.now() };
+  function setPin(sourceId, t = Date.now(), via = null) {
+    review[NOW_READING] = { sourceId, t, ...(via ? { via } : {}) };
     dirty.review = true; persist(); scheduleFlush(5000); emit();
   }
   const pinNowReading = sourceId => { if (sources[sourceId]) setPin(sourceId); };
@@ -403,6 +404,58 @@
       for (const h of src.highlights) if (h.created > bestAt) { bestAt = h.created; best = src; }
     }
     return best ? { src: best, pinned: false } : null;
+  }
+
+  // ---------- Goodreads ----------
+  // A GitHub Action copies the Goodreads "currently-reading" shelf to commonplace/goodreads.json, newest first,
+  // stamped with when the shelf last changed. Starting a book on Goodreads pins it as now reading, as if it had been
+  // pinned by hand at that moment: a later pin or unpin here wins until the shelf changes again. When the shelf
+  // empties, a pin that came from Goodreads is taken off (back to "latest highlight").
+  // "Chip War: The Fight for…" and "Dominion of Blades (Dominion of Blades, #1)" -> "chip war", "dominion of blades"
+  const bookTitleKey = title => norm(cleanTitle(String(title || "").replace(/\s*\([^()]*#\s*[\d.]+\)\s*$/, ""), ""))
+    .split(/[:(]/)[0].replace(/^(the|a|an)\s+/, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  // The saved book for a Goodreads title: same title (or one title is the other plus a subtitle) and, where both
+  // have one, the same author's surname. Books with highlights first, so an imported Kindle book beats a bare entry.
+  function findBook(title, author) {
+    const k = bookTitleKey(title), sn = norm(surname(cleanAuthor(author)));
+    if (k.length < 2) return null;
+    const fits = s => {
+      const t = bookTitleKey(s.title), a = norm(surname(s.author));
+      return (t === k || (Math.min(t.length, k.length) >= 6 && (t.startsWith(k + " ") || k.startsWith(t + " ")))) && (!a || !sn || a === sn);
+    };
+    const books = allSources().filter(s => s.kind === "book" && fits(s))
+      .sort((a, b) => (b.highlights.length > 0) - (a.highlights.length > 0) || (bookTitleKey(b.title) === k) - (bookTitleKey(a.title) === k));
+    return books[0] || null;
+  }
+  const goodreadsShelf = () => lsGet(K.goodreads, null);
+  // Returns true if the pin changed.
+  function applyGoodreads(feed = goodreadsShelf()) {
+    if (!feed || !Array.isArray(feed.books) || !(feed.changed > 0)) return false;
+    const pin = review[NOW_READING];
+    const top = feed.books.find(b => b && b.title);
+    if (pin && pin.t > feed.changed) return false;   // pinned or unpinned here since the shelf last changed
+    if (pin && pin.t === feed.changed) {
+      // Already applied. If it pinned a bare entry and the book has since come in from the Kindle under
+      // its own title, move the pin there.
+      const cur = pin.via === "goodreads" && pin.sourceId && sources[pin.sourceId];
+      if (cur && !cur.highlights.length && top) {
+        const better = findBook(top.title, top.author);
+        if (better && better.id !== cur.id && better.highlights.length) { setPin(better.id, feed.changed + 1, "goodreads"); return true; }
+      }
+      return false;
+    }
+    if (!top) {
+      if (pin && pin.via === "goodreads" && pin.sourceId) { setPin(null, feed.changed, "goodreads"); return true; }
+      return false;
+    }
+    let src = findBook(top.title, top.author);
+    if (!src) {
+      const author = cleanAuthor(top.author);
+      const title = cleanTitle(String(top.title).replace(/\s*\([^()]*#\s*[\d.]+\)\s*$/, ""), author);
+      src = saveSource(ensureSource({ kind: "book", title, author, cover: top.cover || null }));
+    }
+    setPin(src.id, feed.changed, "goodreads");
+    return true;
   }
 
   // A repeatable random sequence for a given day.
@@ -572,6 +625,12 @@
   async function pull() {
     const [rootDir, srcDir] = await Promise.all([listDir(ROOT), listDir(`${ROOT}/sources`)]);
     let changed = false;
+    const gsha = rootDir.get("goodreads.json");
+    if (gsha && gsha !== shas[GOODREADS_PATH]) {
+      const feed = await getRaw(GOODREADS_PATH);
+      if (feed && Array.isArray(feed.books)) lsSet(K.goodreads, feed);
+      shas[GOODREADS_PATH] = gsha;
+    }
     const rsha = rootDir.get("review.json");
     if (rsha && rsha !== shas[REVIEW_PATH]) {
       const remote = await getRaw(REVIEW_PATH);
@@ -599,6 +658,7 @@
     persist();
     if (changed) emit();
     tidyTitles();
+    applyGoodreads();
   }
 
   async function pushSource(id, dir) {
@@ -759,7 +819,7 @@
     // review
     getReview, reviewAction, undoReview, restoreToReview, dailyQueue, reviewedToday, pickDaily, nextReview,
     // front page
-    nowReading, pinnedSourceId, pinNowReading, unpinNowReading, seeded,
+    nowReading, pinnedSourceId, pinNowReading, unpinNowReading, seeded, applyGoodreads, goodreadsShelf, findBook,
     // covers
     findCover, coverCandidates, fillCovers,
     // pure helpers (also used by the Kindle importer and tests)

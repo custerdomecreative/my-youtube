@@ -1,0 +1,31 @@
+# Keeps Commonplace's "Now reading" in step with the Goodreads "currently-reading" shelf (scripts/goodreads.py).
+# Every 2 hours it reads the public shelf and, when it has changed, writes commonplace/goodreads.json to the
+# private state repository; each device then pins the book you most recently started on Goodreads.
+# Run it by hand from the Actions tab to check now.
+#
+# Needs the STATE_TOKEN repository secret (the same one the Kindle paper uses): a GitHub token with
+# "Contents: Read and write" on my-youtube-state. The logs are public: the script only prints counts.
+name: Goodreads now reading
+
+on:
+  schedule:
+    - cron: "23 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: goodreads
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
+        run: python3 scripts/goodreads.py
