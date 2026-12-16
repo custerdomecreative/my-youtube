@@ -173,9 +173,10 @@ Each book's page (Library → a book) gathers everything on it in one place:
   using Sonnet; a few cents at most). It's saved on the book in the private
   repository, so every device sees it, and shows how many new notes and highlights
   came in since, with **Update with Claude** (`site/cp-book.js`).
-- **Your thinking:** your notes, voice notes and reading chat takeaways, oldest
-  first. A note shows its passage in brief; tap it to jump to the highlight.
-- **Highlights:** every passage in reading order, as before.
+- Then two tabs (the choice stays in the address, so Back and a reload keep it):
+  - **Your thinking:** your notes, voice notes and reading chat takeaways, oldest
+    first. A note shows its passage in brief; tap it to jump to the highlight.
+  - **Highlights:** every passage in reading order, as before.
 
 ### Hands-free thoughts (iPhone Shortcut)
 
