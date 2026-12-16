@@ -122,8 +122,11 @@
     ai: { label: "AI", tab: "AI", href: "ai.html", icon: "M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3M6 6h12v12H6zM10 10h4v4h-4z" },
     watch: { label: "Watch", tab: "Watch", href: "watch.html", icon: "M3 6h18v12H3zM10 9.5v5l4.5-2.5z" },
   };
-  const DESKTOP_ORDER = ["today", "book", "write", "news", "ai", "watch"];
-  const PHONE_ORDER = ["book", "write", "news", "today", "ai", "watch"];
+  // Sections kept in the app but left out of the navigation for now. Writing (writing.html) is hidden at
+  // Aaron's request (Dec 2026): everything still works and its data is kept; take "write" out of here to bring it back.
+  const HIDDEN = new Set(["write"]);
+  const DESKTOP_ORDER = ["today", "book", "write", "news", "ai", "watch"].filter(id => !HIDDEN.has(id));
+  const PHONE_ORDER = ["book", "write", "news", "today", "ai", "watch"].filter(id => !HIDDEN.has(id));
 
   function currentSection() {
     const page = location.pathname.split("/").pop();
@@ -233,6 +236,7 @@
 
     // Phone tab bar
     const tabbar = h("nav", { className: "tabbar" });
+    tabbar.style.setProperty("--tabs", PHONE_ORDER.length);
     tabbar.setAttribute("aria-label", "Sections");
     PHONE_ORDER.forEach(id => {
       const s = SECTIONS[id];
