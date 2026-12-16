@@ -163,6 +163,20 @@ with a link to where the token is entered (Watch → Update now).
   later edit the note in the app, your version wins and a re-import never
   changes it.
 
+### Book pages
+
+Each book's page (Library → a book) gathers everything on it in one place:
+
+- **How your thinking has developed:** a few lines from Claude on how your notes,
+  voice notes and reading chat takeaways on the book have moved, written only when
+  you tap **Write it with Claude** (one call with the Anthropic key on this device,
+  using Sonnet; a few cents at most). It's saved on the book in the private
+  repository, so every device sees it, and shows how many new notes and highlights
+  came in since, with **Update with Claude** (`site/cp-book.js`).
+- **Your thinking:** your notes, voice notes and reading chat takeaways, oldest
+  first. A note shows its passage in brief; tap it to jump to the highlight.
+- **Highlights:** every passage in reading order, as before.
+
 ### Hands-free thoughts (iPhone Shortcut)
 
 The Shortcut opens the page with the text after a `#`, which never leaves the
