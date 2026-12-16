@@ -345,7 +345,22 @@
 
   // Today's picks: due first, then never-seen; favourites weighted up; some randomness,
   // and a nudge against several from the same source in a row.
+  // Takeaways from reading chats (via "chat") are his own thinking, not quotes, so they get slots of their
+  // own: one a day when any is due, two when several are, so they come back around and aren't lost among
+  // hundreds of Kindle highlights. They never take more than those slots. Each sits just after a passage
+  // from the same book when today has one, else spread through the set (never first).
+  const TAKEAWAY_SLOTS = 2;
   function pickDaily(items, reviewMap, today, quota, rng = Math.random) {
+    const scored = scoreDaily(items, reviewMap, today, rng);
+    const chat = scored.filter(c => c.chat), rest = scored.filter(c => !c.chat);
+    const slots = Math.min(chat.length >= 3 ? TAKEAWAY_SLOTS : 1, chat.length, Math.max(0, quota - 1));
+    const takeaways = pickFrom(chat, slots);
+    const quotes = pickFrom(rest, quota - takeaways.length);
+    // If there aren't enough quotes to fill the day, more takeaways can.
+    if (takeaways.length + quotes.length < quota) takeaways.push(...pickFrom(chat, quota - takeaways.length - quotes.length));
+    return placeTakeaways(quotes, takeaways).map(c => c.id);
+  }
+  function scoreDaily(items, reviewMap, today, rng) {
     const pool = [];
     for (const { src, h } of items) {
       const e = reviewMap[h.id];
@@ -356,16 +371,34 @@
         score = 1000 + Math.min(overdue, 60) * 4;
       } else score = 500;
       if (h.favourite) score += 150;
-      pool.push({ id: h.id, sourceId: src.id, score: score + rng() * 300 });
+      pool.push({ id: h.id, sourceId: src.id, chat: h.via === "chat", score: score + rng() * 300 });
     }
+    return pool;
+  }
+  // Take the best n from a pool (removing them), nudging against several from the same source.
+  function pickFrom(pool, n) {
     const picked = [], perSource = {};
-    while (picked.length < quota && pool.length) {
+    while (picked.length < n && pool.length) {
       let best = 0, bestScore = -Infinity;
       pool.forEach((c, i) => { const s = c.score - (perSource[c.sourceId] || 0) * 90; if (s > bestScore) { bestScore = s; best = i; } });
       const [c] = pool.splice(best, 1);
-      picked.push(c.id); perSource[c.sourceId] = (perSource[c.sourceId] || 0) + 1;
+      picked.push(c); perSource[c.sourceId] = (perSource[c.sourceId] || 0) + 1;
     }
     return picked;
+  }
+  function placeTakeaways(quotes, takeaways) {
+    const out = quotes.slice(), loose = [];
+    for (const t of takeaways) {
+      let at = -1;
+      for (let i = out.length - 1; i >= 0; i--) if (!out[i].chat && out[i].sourceId === t.sourceId) { at = i; break; }
+      if (at >= 0) out.splice(at + 1, 0, t); else loose.push(t);
+    }
+    // Spread the rest out: the first after a couple of passages, the next further on.
+    loose.forEach((t, k) => {
+      const at = Math.min(out.length, out.length ? Math.max(1, Math.round((out.length * (k + 1)) / (loose.length + 1))) : 0);
+      out.splice(at, 0, t);
+    });
+    return out;
   }
   // Today's cards still to do, plus how many were done today (on any device).
   // Today's set is chosen once and shared through review.json ("_today"), so the phone and the Mac
