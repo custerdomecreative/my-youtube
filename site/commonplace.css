@@ -124,6 +124,12 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 }
 .rv-passage.long { font-size: 20px; text-align: left; }
 .rv-passage.xlong { font-size: 17px; text-align: left; }
+/* A reading-chat takeaway is his own thinking, not a quote: labelled, in the sans face, ruled like a note. */
+.rv-kind { margin: 0 auto 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); text-align: center; }
+.rv-passage.own { font-family: var(--sans); font-variation-settings: normal; font-size: 20px; line-height: 1.55; text-align: left;
+  max-width: 34em; margin: 0 auto; padding-left: 14px; border-left: 3px solid var(--accent); }
+.rv-passage.own.long { font-size: 18px; }
+.rv-passage.own.xlong { font-size: 16px; }
 .rv-card .note { margin: 18px auto 0; max-width: 34em; }
 .rv-card .tags { justify-content: center; }
 .rv-tools { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
@@ -144,6 +150,7 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .sub-switch { display: flex; gap: 8px; margin: 0 0 14px; }
 @media (max-width: 430px) {
   .rv-passage { font-size: 23px; }
+  .rv-passage.own { font-size: 19px; }
 }
 .toast .btn { color: var(--bg); border-color: currentColor; margin-left: 8px; min-height: 30px; }
 .book-cover.ph { display: grid; place-items: center; text-align: center; font-family: var(--serif); background: var(--accent-soft); color: var(--ink); border: 1px solid var(--line); overflow: hidden; line-height: 1.15; }

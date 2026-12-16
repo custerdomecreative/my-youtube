@@ -218,6 +218,14 @@
       el("p", { class: "hint", text: q.done ? `${plural(q.done, "highlight")} reviewed. See you tomorrow.` : "Everything is scheduled for later. Come back tomorrow." }),
       el("div", { class: "row", style: "justify-content:center" }, el("a", { class: "btn", href: "#library", text: "Open Library" })));
   }
+  // "Reading chat, 3 Dec" (with the year when it isn't this year).
+  function chatDate(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "Reading chat";
+    const opts = { day: "numeric", month: "short" };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    return "Reading chat, " + d.toLocaleDateString("en-IE", opts);
+  }
   function reviewView() {
     const inboxBanner = voiceBanner();
     if (inboxBanner) { const v = reviewViewInner(); return el("div", {}, inboxBanner, v); }
@@ -233,10 +241,11 @@
     const body = el("div", { class: "rv-card" });
     function drawBody(editing) {
       ui.editors = editing ? 1 : 0;
-      const len = h.text.length, cur = CP.findHighlight(h.id).h;
+      const len = h.text.length, cur = CP.findHighlight(h.id).h, own = cur.via === "chat";
       body.replaceChildren(
         el("div", { class: "rv-src" }, coverEl(src, "cover"), el("span", {}, el("b", { text: src.title }), src.author ? " · " + src.author : "", cur.location ? ` · ${cur.location}` : cur.page != null ? ` · p. ${cur.page}` : "")),
-        el("p", { class: "rv-passage" + (len > 600 ? " xlong" : len > 280 ? " long" : ""), text: cur.text }),
+        own && el("p", { class: "rv-kind", text: "Your takeaway" + (cur.created ? " · " + chatDate(cur.created) : "") }),
+        el("p", { class: "rv-passage" + (own ? " own" : "") + (len > 600 ? " xlong" : len > 280 ? " long" : ""), text: cur.text }),
         cur.note && el("div", { class: "note", text: cur.note }),
         cur.note && cur.noteOriginal && cur.noteOriginal !== cur.note && el("div", { class: "note-orig", text: "Typed on Kindle: " + cur.noteOriginal }),
         cur.voice && cur.voice.raw && spokenEl(cur.voice.raw),
