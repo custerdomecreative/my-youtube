@@ -120,13 +120,16 @@ If he has written little or nothing himself, say so in a few words and then say 
         ? "A few lines from Claude on how your notes, voice notes and reading chat takeaways on this book have moved, written when you ask."
         : "No notes on this book yet, so Claude would say what your highlights gather around instead." }));
     }
-    box.append(el("div", { class: "row", style: "margin-top:10px" }, button), r && status, keyBox);
+    box.append(el("div", { class: "row", style: "margin-top:10px" }, button));
+    if (r) box.append(status);
+    box.append(keyBox);
     return box;
   }
 
   // "Your thinking": the dated timeline. Takeaways are shown whole (with Delete); a note shows its passage
   // in brief and jumps to the highlight's card further down.
-  function thinkingSection(src, card) {
+  // `reveal` (optional) shows the Highlights tab before jumping to a highlight.
+  function thinkingSection(src, card, reveal) {
     const { el } = window.CPUI;
     const items = thinking(src);
     if (!items.length) return null;
@@ -141,14 +144,15 @@ If he has written little or nothing himself, say so in a few words and then say 
       else {
         li.append(el("div", { class: "note", text: x.text }));
         li.append(el("button", { class: "bk-jump", type: "button", onclick: () => {
+          if (reveal) reveal();
           const target = document.getElementById("hl-" + x.hid);
           if (target) { target.scrollIntoView({ behavior: "smooth", block: "center" }); target.classList.add("flash"); setTimeout(() => target.classList.remove("flash"), 1600); }
         } }, el("span", { class: "bk-quote", text: "“" + cut(x.passage, 160) + "”" }), x.location ? el("small", { text: " · " + x.location }) : null));
       }
       list.append(li);
     }
-    return el("section", {}, el("h3", { class: "bk-h", text: "Your thinking" }),
-      el("p", { class: "hint", style: "margin-top:0", text: "Your notes, voice notes and reading chat takeaways, oldest first." }), list);
+    return el("section", {},
+      el("p", { class: "hint", text: "Your notes, voice notes and reading chat takeaways, oldest first." }), list);
   }
 
   return { ...pure, summarize, reflectionPanel, thinkingSection, isTakeaway };

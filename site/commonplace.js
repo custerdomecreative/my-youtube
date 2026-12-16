@@ -278,7 +278,7 @@
 
   // ---------- Library ----------
   function libraryView(route) {
-    if (route.arg) return sourceView(route.arg);
+    if (route.arg) return sourceView(route.arg, route.params.get("show"));
     const list = CP.allSources().filter(s => s.highlights.length).sort((a, b) => (CP.lastHighlighted(a) < CP.lastHighlighted(b) ? 1 : -1));
     CP.fillCovers();
     const head = el("div", { class: "row", style: "justify-content:space-between; margin-bottom:14px" },
@@ -313,7 +313,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     toast("Export downloaded");
   }
-  function sourceView(id) {
+  function sourceView(id, show) {
     const src = CP.getSource(id);
     if (!src) return el("div", {}, el("a", { class: "back", href: "#library", text: "← Library" }), el("p", { class: "hint", text: "That source isn't in your library yet." }));
     const picker = el("div");
@@ -342,16 +342,36 @@
     const back = el("a", { class: "back", href: "#library", text: "← Library" });
     if (!window.CPBook || src.kind === "thoughts") return el("div", {}, back, head, picker,
       el("div", { class: "stack" }, CP.sortedHighlights(src).map(h => highlightCard(h.id))));
-    // A book page: Claude's summary, then Aaron's own thinking in date order, then the highlights in reading order.
+    // A book page: Claude's summary, then two tabs: Aaron's own thinking in date order, and the highlights in reading order.
     const c = CPBook.counts(src);
     head.querySelector(".hint").textContent = [src.author, plural(c.highlights, "highlight"), c.notes && plural(c.notes, "note"),
       c.voice && plural(c.voice, "voice note"), c.takeaways && plural(c.takeaways, "takeaway")].filter(Boolean).join(" · ");
     const passages = CP.sortedHighlights(src).filter(h => !CPBook.isTakeaway(h));
-    return el("div", {}, back, head, picker,
+    const panes = {
+      thinking: CPBook.thinkingSection(src, hid => highlightCard(hid, { deletable: true }), () => pick("highlights")),
+      highlights: passages.length > 0 ? el("section", {}, el("div", { class: "stack" }, passages.map(h => highlightCard(h.id, { anchor: true })))) : null,
+    };
+    const has = k => !!panes[k];
+    let current = has(show) ? show : has("thinking") ? "thinking" : "highlights";
+    const tabs = el("div", { class: "tabs bk-tabs", role: "group", "aria-label": "Show" });
+    // Switch in place and keep the choice in the address (so Back and a reload keep it) without redrawing the page.
+    function pick(k) {
+      if (!has(k)) return;
+      current = k;
+      for (const [name, pane] of Object.entries(panes)) if (pane) pane.hidden = name !== k;
+      tabs.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.show === k)));
+      history.replaceState(null, "", `#library/${encodeURIComponent(src.id)}${k === "thinking" ? "" : "?show=" + k}`);
+    }
+    const thinkingCount = c.notes + c.voice + c.takeaways;
+    if (has("thinking") && has("highlights")) tabs.append(
+      el("button", { class: "tab", type: "button", "data-show": "thinking", onclick: () => pick("thinking") }, "Your thinking", el("span", { class: "count", text: String(thinkingCount) })),
+      el("button", { class: "tab", type: "button", "data-show": "highlights", onclick: () => pick("highlights") }, "Highlights", el("span", { class: "count", text: String(c.highlights) })));
+    const page = el("div", {}, back, head, picker,
       src.kind === "book" && src.highlights.length > 0 && CPBook.reflectionPanel(src, render),
-      CPBook.thinkingSection(src, hid => highlightCard(hid, { deletable: true })),
-      passages.length > 0 && el("section", {}, el("h3", { class: "bk-h", text: "Highlights" }),
-        el("div", { class: "stack" }, passages.map(h => highlightCard(h.id, { anchor: true })))));
+      tabs.childNodes.length ? tabs : el("h3", { class: "bk-h", text: has("thinking") ? "Your thinking" : "Highlights" }),
+      panes.thinking, panes.highlights);
+    if (tabs.childNodes.length) pick(current);
+    return page;
   }
   async function tidyBook(src, list, box, button) {
     if (!CPSuggest.hasKey()) return CPSuggest.keyPrompt(box, () => tidyBook(src, list, box, button));
