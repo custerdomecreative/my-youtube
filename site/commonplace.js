@@ -163,7 +163,7 @@
   }
   // A highlight wherever it appears (source page, search): passage, then Aaron's note, tags, edit.
   function highlightCard(hid, opts = {}) {
-    const card = el("article", { class: "hl" });
+    const card = el("article", { class: "hl", id: opts.anchor ? "hl-" + hid : null });
     let editing = false;
     // While choosing highlights, a tap anywhere on the card picks it (the book link doesn't open).
     if (opts.select) card.addEventListener("click", e => {
@@ -339,8 +339,19 @@
             } }),
           el("a", { class: "btn small", href: `#add?src=${encodeURIComponent(src.id)}`, text: "Add highlight" }),
           src.url && el("a", { class: "btn small", href: src.url, rel: "noreferrer", target: "_blank", text: "Open article" }))));
-    return el("div", {}, el("a", { class: "back", href: "#library", text: "← Library" }), head, picker,
+    const back = el("a", { class: "back", href: "#library", text: "← Library" });
+    if (!window.CPBook || src.kind === "thoughts") return el("div", {}, back, head, picker,
       el("div", { class: "stack" }, CP.sortedHighlights(src).map(h => highlightCard(h.id))));
+    // A book page: Claude's summary, then Aaron's own thinking in date order, then the highlights in reading order.
+    const c = CPBook.counts(src);
+    head.querySelector(".hint").textContent = [src.author, plural(c.highlights, "highlight"), c.notes && plural(c.notes, "note"),
+      c.voice && plural(c.voice, "voice note"), c.takeaways && plural(c.takeaways, "takeaway")].filter(Boolean).join(" · ");
+    const passages = CP.sortedHighlights(src).filter(h => !CPBook.isTakeaway(h));
+    return el("div", {}, back, head, picker,
+      src.kind === "book" && src.highlights.length > 0 && CPBook.reflectionPanel(src, render),
+      CPBook.thinkingSection(src, hid => highlightCard(hid, { deletable: true })),
+      passages.length > 0 && el("section", {}, el("h3", { class: "bk-h", text: "Highlights" }),
+        el("div", { class: "stack" }, passages.map(h => highlightCard(h.id, { anchor: true })))));
   }
   async function tidyBook(src, list, box, button) {
     if (!CPSuggest.hasKey()) return CPSuggest.keyPrompt(box, () => tidyBook(src, list, box, button));

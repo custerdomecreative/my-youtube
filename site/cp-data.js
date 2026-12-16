@@ -283,6 +283,13 @@
     if (n) saveSource(src);
     return n;
   }
+  // Claude's short summary of how Aaron's thinking on a book has developed (cp-book.js): { text, at, model }.
+  function setReflection(sourceId, reflection) {
+    const src = sources[sourceId];
+    if (!src) return;
+    if (reflection) src.reflection = reflection; else delete src.reflection;
+    saveSource(src);
+  }
   function setCover(sourceId, cover) {
     const src = sources[sourceId];
     if (!src) return;
@@ -497,7 +504,7 @@
       via: h.via || "manual", favourite: !!h.favourite, ...(h.edited ? { edited: true } : {}), ...(h.noteEdited ? { noteEdited: true } : {}), ...(h.noteOriginal ? { noteOriginal: h.noteOriginal } : {}), ...(h.voice ? { voice: h.voice } : {}), created: h.created, updated: h.updated,
     })).sort((a, b) => (a.id < b.id ? -1 : 1));
     const deleted = Object.fromEntries(Object.entries(s.deleted || {}).sort(([a], [b]) => (a < b ? -1 : 1)));
-    return { id: s.id, kind: s.kind, title: s.title, author: s.author || "", ...(s.titleEdited ? { titleEdited: true } : {}), cover: s.cover ?? null, url: s.url ?? null, added: s.added, updated: s.updated, highlights: hl, deleted };
+    return { id: s.id, kind: s.kind, title: s.title, author: s.author || "", ...(s.titleEdited ? { titleEdited: true } : {}), cover: s.cover ?? null, url: s.url ?? null, ...(s.reflection ? { reflection: s.reflection } : {}), added: s.added, updated: s.updated, highlights: hl, deleted };
   }
   function mergeSource(a, b) {
     const newer = a.updated >= b.updated ? a : b, older = newer === a ? b : a;
@@ -507,7 +514,8 @@
     for (const h of [...a.highlights, ...b.highlights]) { const cur = byId.get(h.id); if (!cur || h.updated > cur.updated) byId.set(h.id, h); }
     const highlights = [...byId.values()].filter(h => !(deleted[h.id] && deleted[h.id] >= h.updated));
     const cover = newer.cover !== null && newer.cover !== undefined ? newer.cover : older.cover ?? null;
-    return canonSource({ ...newer, cover, added: a.added < b.added ? a.added : b.added, highlights, deleted });
+    const rf = [a.reflection, b.reflection].filter(Boolean).sort((x, y) => (x.at < y.at ? 1 : -1))[0];   // Claude's summary on the book page: the latest wins
+    return canonSource({ ...newer, cover, reflection: rf, added: a.added < b.added ? a.added : b.added, highlights, deleted });
   }
   // Per highlight, the latest change wins. Today's set: the later day wins; on the same day, the set with
   // more of it already reviewed wins (so progress on one device is never thrown away), then the first pick.
@@ -787,7 +795,7 @@
   return {
     THOUGHTS_ID, DAILY_MAX, hasToken: () => !!token(), init, sync, onChange, onStatus, getStatus, pendingCount, isDirty: id => dirty.sources.includes(id),
     // sources and highlights
-    allSources, getSource, ensureSource, saveSource, attachVoice, detachVoice, isMarkerNote, updateSource, bulkTag, tidyTitles, cleanTitle, cleanAuthor, makeHighlight, addHighlight, updateHighlight, setTidiedNote, deleteHighlight, deleteHighlights, restoreHighlight, restoreHighlights, setCover, findHighlight,
+    allSources, getSource, ensureSource, saveSource, attachVoice, detachVoice, isMarkerNote, updateSource, bulkTag, tidyTitles, cleanTitle, cleanAuthor, makeHighlight, addHighlight, updateHighlight, setTidiedNote, deleteHighlight, deleteHighlights, restoreHighlight, restoreHighlights, setCover, setReflection, findHighlight,
     allHighlights, allTags, lastHighlighted, sortedHighlights, hasHighlightData, search, browse,
     // review
     getReview, reviewAction, undoReview, restoreToReview, dailyQueue, reviewedToday, pickDaily, nextReview,
