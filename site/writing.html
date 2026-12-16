@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-no-block>
+<head>
+<meta charset="utf-8">
+<meta name="build" content="__BUILD__">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Writing · The Margin</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="The Margin">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16140f" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="commonplace.css">
+<link rel="stylesheet" href="writing.css">
+<script src="toolbar.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Writing</h1>
+    <div class="updated"><button class="sync-btn" id="sync-status" type="button" title="Sync now"></button></div>
+  </header>
+  <div class="tabs" id="views" role="group" aria-label="View">
+    <button class="tab" data-view="stories" aria-pressed="false">Stories</button>
+    <button class="tab" data-view="ideas" aria-pressed="false">Ideas<span class="count" id="idea-count" hidden></span></button>
+    <button class="tab" data-view="progress" aria-pressed="false">Progress</button>
+  </div>
+  <main id="main"></main>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</div>
+<script src="cp-data.js"></script>
+<script src="cp-suggest.js"></script>
+<script src="cp-clips.js"></script>
+<script src="wr-data.js"></script>
+<script src="writing.js"></script>
+</body>
+</html>

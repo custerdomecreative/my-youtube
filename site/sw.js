@@ -18,7 +18,7 @@ const OFF = false;
 const PAGE_CACHE = "margin-pages-v1";
 const ASSET_CACHE = "margin-assets-v1";
 const SCOPE = new URL("./", self.location).href;
-const PAGES = ["./", "commonplace.html", "news.html", "ai.html", "watch.html"].map(p => new URL(p, SCOPE).href);
+const PAGES = ["./", "commonplace.html", "writing.html", "news.html", "ai.html", "watch.html"].map(p => new URL(p, SCOPE).href);
 const ALIASES = { "index.html": "./" };
 const ASSET_RE = /(?:src|href)="([^"]+\?v=[^"]+)"/g;
 const STATIC = ["icon.png", "icon-192.png", "fonts/newsreader-latin-opsz-normal.woff2",
