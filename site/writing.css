@@ -1,0 +1,67 @@
+/* Writing: uses the shared tokens (style.css) and Commonplace's buttons, panels and cards (commonplace.css).
+   The draft is the one big surface: Newsreader on plain paper, no box around it. */
+.wr-h { font-family: var(--serif); font-size: 22px; font-weight: 600; margin: 0 0 10px; letter-spacing: -0.01em; }
+.wr-sub { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 24px 0 10px; }
+.wr-strip { display: block; color: var(--muted); font-size: 13px; text-decoration: none; margin: -6px 0 14px; font-variant-numeric: tabular-nums; }
+.wr-strip:hover { color: var(--ink); }
+.wr-new summary { cursor: pointer; font-weight: 700; }
+.wr-new[open] summary { margin-bottom: 4px; }
+
+/* story list */
+.wr-story { display: block; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.wr-story:hover { border-color: var(--muted); }
+.wr-story-title { font-family: var(--serif); font-size: 21px; font-weight: 600; line-height: 1.2; }
+.wr-logline { margin: 6px 0 0; color: var(--ink); font-size: 15px; line-height: 1.45; }
+
+/* ideas */
+.wr-idea-text { margin: 0; font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wr-quote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid var(--line); }
+.wr-quote .passage { font-size: 17px; }
+.wr-quote cite { display: block; font-style: normal; color: var(--muted); font-size: 12px; margin-top: 6px; }
+.wr-reading { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); }
+.wr-used { margin-top: 22px; }
+
+/* one story */
+.wr-head { margin-bottom: 4px; }
+.wr-head input.wr-title {
+  border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: transparent; padding: 4px 0; width: 100%;
+  font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1.15; font-variation-settings: "opsz" 72; letter-spacing: -0.01em;
+}
+.wr-head textarea.wr-logline-in { border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: transparent; padding: 4px 0; color: var(--muted); font-size: 15px; resize: none; overflow: hidden; min-height: 0; }
+.wr-head input.wr-title:focus, .wr-head textarea.wr-logline-in:focus { outline: none; border-bottom-color: var(--accent); }
+.wr-head select.wr-status { width: auto; font-size: 13px; padding: 5px 10px; margin-top: 6px; border-radius: 8px; }
+.wr-tabs { margin: 16px 0 14px; }
+textarea.wr-draft {
+  display: block; width: 100%; min-height: 60vh; border: 0; border-radius: 0; padding: 4px 0; background: transparent; resize: none; overflow: hidden;
+  font-family: var(--serif); font-variation-settings: "opsz" 16; font-size: 19px; line-height: 1.65; color: var(--ink);
+}
+textarea.wr-draft:focus { outline: none; }
+.wr-bar {
+  position: sticky; bottom: var(--tabbar-h); display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  padding: 10px 0 calc(env(safe-area-inset-bottom) + 6px); background: var(--bg); border-top: 1px solid var(--line);
+}
+.wr-count { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.wr-note-name { font-weight: 700; margin-bottom: 4px; }
+.wr-note-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.wr-check { display: flex; gap: 8px; align-items: center; margin-top: 14px; font-size: 14px; }
+.wr-fb { border-top: 1px solid var(--line); padding: 16px 0 6px; }
+.wr-ask { color: var(--muted); font-size: 14px; margin: 8px 0 0; font-style: italic; }
+.wr-fb-body h4 { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin: 16px 0 6px; }
+.wr-fb-body p { margin: 0 0 10px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wr-version summary { cursor: pointer; font-size: 14px; }
+.wr-version summary span { color: var(--muted); }
+.wr-version-text { font-family: var(--serif); font-size: 17px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px; max-height: 60vh; overflow: auto; }
+.wr-danger { margin-top: 32px; }
+
+/* progress */
+.wr-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; margin-top: 6px; }
+.wr-stat .big-num { font-variant-numeric: tabular-nums; }
+.wr-stat-l { color: var(--muted); font-size: 13px; }
+.wr-weeks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wr-week { display: grid; grid-template-columns: 52px 1fr 92px; gap: 10px; align-items: center; font-size: 13px; }
+.wr-week-l { color: var(--muted); font-variant-numeric: tabular-nums; }
+.wr-week-n { text-align: right; font-variant-numeric: tabular-nums; }
+.wr-bar-track { height: 12px; background: var(--raised); border-radius: 3px; overflow: hidden; }
+.wr-bar-fill { height: 100%; background: var(--accent); border-radius: 3px; }
+.wr-week.current .wr-week-l, .wr-week.current .wr-week-n { color: var(--ink); font-weight: 700; }
+.wr-week.future .wr-bar-track { background: transparent; border: 1px dashed var(--line); }

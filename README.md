@@ -9,6 +9,7 @@ published with GitHub Pages, and it opens on Today.
 | --- | --- | --- |
 | Today | `index.html` | The front page: a highlight to start the day, From your library, Now reading, today's paper, the AI desk, your watch list. Built on this device from the other sections' data. |
 | Commonplace Book | `commonplace.html` | Highlights and review (private, see below). On the phone tab bar it's "Book". |
+| Writing | `writing.html` | Fiction: stories with drafts that save as you type, story notes (characters, places, world), editor's notes from Claude (it comments, never writes your prose), saved versions, an Ideas inbox (typed, a Commonplace highlight's **Story idea** button, or text shared to Save quote starting "Story idea") and Progress (words and writing days per week up to the end-of-March review). Private, synced to `writing/` in the state repository. On the phone tab bar it's "Write". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
 | AI | `ai.html` | One desk with two tabs: News and Videos. |
 | Watch | `watch.html` | The watch list, with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. |

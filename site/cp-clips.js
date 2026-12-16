@@ -158,6 +158,17 @@
     const by = head.match(/^(.*\S)\s+by\s+(.+)$/i);
     return { book: by ? by[1].trim() : head, author: by ? by[2].trim() : "", text };
   }
+  // A story idea for Writing: "Story idea" on a line of its own (or "Story idea: the text"), then the idea. Same
+  // Markdown clean-up as a takeaway. null when there's no such heading at the start.
+  const STORY_IDEA = /^[ \t>#*_-]*story[ \t]+idea\b[ \t*_]*(?:[·•:|\-–—][ \t]*)?/i;
+  function parseStoryIdea(raw) {
+    const s = String(raw || "").replace(/\r\n?/g, "\n").trim();
+    const m = s.match(STORY_IDEA);
+    if (!m) return null;
+    const text = s.slice(m[0].length).split("\n").map(l => l.replace(/^[ \t]*(?:>|[-*•]|\d+[.)])[ \t]+/, "").replace(/\*\*|__/g, "").trim())
+      .join("\n").replace(/^[*_\s]+/, "").replace(/\n{3,}/g, "\n\n").trim();
+    return text ? { text } : null;
+  }
   // The library's book that a takeaway names: the same title, ignoring case, punctuation, a leading "The" and a
   // subtitle on either side. null when no book matches or the match isn't unique.
   const titleKey = t => String(t || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, "")
@@ -182,7 +193,12 @@
     try { c = JSON.parse(s); } catch (e) { c = { text: s }; }
     if (typeof c === "string") { try { c = JSON.parse(c); } catch (e) { c = { text: c }; } }   // a Shortcut that encoded the JSON twice
     if (!c || typeof c !== "object") return null;
-    // A takeaway from a reading chat: what was shared first, then the clipboard (the Copy, then Share route).
+    // A story idea for Writing, then a takeaway from a reading chat: what was shared first, then the clipboard
+    // (the Copy, then Share route).
+    for (const part of [c.text, Array.isArray(c.shared) ? c.shared.join("\n") : c.shared, c.clipboard]) {
+      const idea = parseStoryIdea(part);
+      if (idea) return { storyIdea: true, text: idea.text, at: c.at || at || new Date().toISOString() };
+    }
     for (const part of [c.text, Array.isArray(c.shared) ? c.shared.join("\n") : c.shared, c.clipboard]) {
       const tk = parseTakeaway(part);
       if (tk) return { takeaway: true, text: tk.text, book: tk.book, author: tk.author, at: c.at || at || new Date().toISOString() };
@@ -212,7 +228,7 @@
   }
 
   // ---------- browser part ----------
-  if (typeof window === "undefined" || typeof CP === "undefined") return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl, parseTakeaway, bookFor };
+  if (typeof window === "undefined" || typeof CP === "undefined") return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl, parseTakeaway, parseStoryIdea, bookFor };
 
   const DIR = "commonplace/clips";
 
@@ -271,13 +287,21 @@
             if (!String(await repo.getText(`${DIR}/${name}`) || "").trim()) done.push({ name, fsha, sid: null });
             continue;
           }
+          if (clip.storyIdea) {
+            // For Writing (wr-data.js): left in place on a page without it, for the next page that has it.
+            if (!window.WR) continue;
+            WR.addIdea({ text: clip.text, via: "share", created: clip.at });
+            done.push({ name, fsha, sid: null, idea: true });
+            continue;
+          }
           const r = save(clip, { keepDeleted: true });
           if (r.added) saved.push(r);
           done.push({ name, fsha, sid: r.src.id });
         }
         if (saved.length) { listeners.forEach(fn => { try { fn(saved); } catch (e) {} }); await CP.sync(); }
+        if (done.some(d => d.idea)) await WR.sync();
         // Only once the article's file in the repository holds the quote; otherwise the next sync clears it.
-        for (const d of done) if (!d.sid || !CP.isDirty(d.sid)) await repo.deleteFile(`${DIR}/${d.name}`, d.fsha, "Quote filed");
+        for (const d of done) if (d.idea ? !WR.isDirty() : !d.sid || !CP.isDirty(d.sid)) await repo.deleteFile(`${DIR}/${d.name}`, d.fsha, d.idea ? "Story idea filed" : "Quote filed");
       } catch (e) { /* offline or not set up: try again at the next sync */ }
       finally { running = null; }
     })();
@@ -285,5 +309,5 @@
   }
   CP.onStatus(s => { if (s.state === "synced") run(); });
 
-  return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl, parseTakeaway, bookFor, save, run, onSaved };
+  return { canonUrl, siteFor, cleanArticleTitle, cleanByline, cleanQuote, parseClip, parseClipName, sourceFor, articleId, titleFromUrl, parseTakeaway, parseStoryIdea, bookFor, save, run, onSaved };
 });

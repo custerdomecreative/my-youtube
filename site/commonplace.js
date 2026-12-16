@@ -196,6 +196,10 @@
       else card.append(el("div", { class: "hl-actions" },
         el("button", { class: "btn small", type: "button", text: h.note ? "Edit note & tags" : "Add note & tags", onclick: () => { editing = true; draw(); } }),
         discarded && el("button", { class: "btn small", type: "button", text: "Back in review", onclick: () => { CP.restoreToReview(h.id); toast("Back in review"); draw(); } }),
+        window.WR && el("button", { class: "btn small", type: "button", text: "Story idea", title: "Keep this passage in Writing → Ideas", onclick: () => {
+          const r = WR.addIdea({ from: { sid: src.id, hid: h.id, quote: h.text, title: src.title, author: src.author || "" }, via: "reading" });
+          toast(r.added ? "Saved to your story ideas" : "Already in your story ideas");
+        } }),
         opts.deletable && el("button", { class: "btn small danger", type: "button", text: "Delete", onclick: () => deleteWithUndo([h.id], () => card.remove()) })));
     }
     draw();
@@ -520,6 +524,10 @@
     history.replaceState(null, "", location.pathname + location.search + "#clip");   // the quote isn't left in history
     const clip = window.CPClips && CPClips.parseClip(JSON.stringify(Object.fromEntries(p)));
     if (!clip) return el("p", { class: "hint", text: "Nothing was selected to save." });
+    if (clip.storyIdea && window.WR) {
+      WR.addIdea({ text: clip.text, via: "share", created: clip.at }); WR.sync();
+      return el("div", { class: "panel" }, el("p", { text: "Saved to your story ideas." }), el("a", { class: "btn small", href: "writing.html#ideas", text: "Open Writing" }));
+    }
     const { src, h } = CPClips.save(clip);
     CP.sync();
     let closeTimer = null;
