@@ -324,6 +324,27 @@ To change the theme list, edit `THEMES` in `site/cp-suggest.js`.
   page reloads.
 - To switch the feature off, remove `cp-suggest.js` and its `<script>` tag.
 
+### Now reading follows Goodreads
+
+Start a book on Goodreads (shelve it as "Currently reading") and it becomes the
+Now reading book here within a couple of hours, on every device.
+
+- Every 2 hours the "Goodreads now reading" Action (`scripts/goodreads.py`) reads
+  the public currently-reading shelf of Goodreads user 41850829 and, when it has
+  changed, saves it to `commonplace/goodreads.json` in the private state repository.
+  Goodreads ended its shelf RSS feeds in October 2026, so it reads the public shelf
+  widget instead. It needs the `STATE_TOKEN` secret (the one the Kindle paper uses).
+- The app pins the book most recently added to the shelf. It's matched to a book
+  you already have by title (subtitles and series numbers ignored) and author; if
+  there's no match, an empty entry is made with the Goodreads cover, and the pin
+  moves to the Kindle's own entry once highlights for it come in.
+- It counts as pinning by hand at the moment the shelf changed: pin or unpin a
+  book here afterwards and that stays until the shelf changes again. When the
+  shelf empties, a pin that came from Goodreads comes off (back to the book with
+  your latest highlight).
+- Run it now: Actions tab → "Goodreads now reading" → "Run workflow". To stop it,
+  disable that workflow.
+
 ## Kindle editions
 
 `scripts/kindle.py` (run by `.github/workflows/kindle.yml`) emails ebooks to the Kindle:
