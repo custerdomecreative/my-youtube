@@ -1,0 +1,5 @@
+[
+  { "name": "The Daily", "kind": "podcast", "url": "https://feeds.simplecast.com/54nAGcIl", "open": "https://www.nytimes.com/the-daily", "max_items": 10, "max_age_days": 14 },
+  { "name": "The Book Review", "kind": "podcast", "url": "https://feeds.simplecast.com/zyaxg_KL", "open": "https://www.nytimes.com/column/book-review-podcast", "max_items": 6, "max_age_days": 45 },
+  { "name": "3-2-1 by James Clear", "kind": "archive", "url": "https://jamesclear.com/3-2-1", "pattern": "^https://jamesclear\\.com/3-2-1/([a-z]+)-(\\d{1,2})-(\\d{4})/?$", "fulltext": true, "max_items": 4, "max_age_days": 35 }
+]

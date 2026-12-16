@@ -245,6 +245,40 @@
     box.replaceChildren(...(items.length ? [el("div", { class: "watch-head" }, kicker("The AI desk"), el("a", { href: "ai.html", text: "Open the AI desk →" })), el("div", { class: "ai-items" }, items)] : []));
   }
 
+  // ---------- Podcasts & Newsletters ----------
+  // The newest episode of each show and the newest newsletter issue from the last week, if not played or read yet.
+  let listenData = null;
+  function renderListen() {
+    const box = $("listen");
+    const read = readSet(), later = laterIds("listen-later-v1"), week = Date.now() - 7 * 86400000;
+    const fresh = (listenData && listenData.stories || []).filter(s => !read.has(s.id) && !later.has(s.id) && new Date(s.published) > week);
+    const picks = [], seen = new Set();
+    for (const s of fresh.slice().sort((a, b) => (a.published < b.published ? 1 : -1))) {
+      if (seen.has(s.source)) continue;
+      seen.add(s.source);
+      picks.push(s);
+    }
+    box.hidden = !picks.length;
+    box.replaceChildren(...(picks.length ? [
+      el("div", { class: "watch-head" }, kicker("Podcasts & Newsletters"), el("a", { href: "listen.html", text: "All episodes and issues →" })),
+      el("div", { class: "ai-items" }, picks.map(s => s.kind === "podcast"
+        ? el("article", {}, kicker(`Listen · ${s.source}`, "small"),
+            el("a", { class: "h", href: s.link, target: "_blank", rel: "noopener", "data-played": s.id, text: s.title }),
+            el("div", { class: "src", text: [ago(s.published), s.duration ? duration(s.duration) : ""].filter(Boolean).join(" · ") + " · NYT app ↗" }))
+        : el("article", {}, kicker(`Read · ${s.source}`, "small"),
+            el("a", { class: "h", href: s.text ? `listen.html?story=${encodeURIComponent(s.id)}` : s.link, ...storyAttrs(s), text: s.title }),
+            minutesToRead(s) ? el("div", { class: "src", text: `${minutesToRead(s)} min read` }) : null))),
+    ] : []));
+  }
+  // Opening an episode in the NYT app counts as played (the same synced ticks as Podcasts & Newsletters).
+  $("listen").addEventListener("click", e => {
+    const a = e.target.closest("a[data-played]");
+    if (!a) return;
+    const ids = load("news-read-v1", []);
+    if (!ids.includes(a.dataset.played)) { ids.push(a.dataset.played); try { localStorage.setItem("news-read-v1", JSON.stringify(ids)); } catch (err) {} }
+    setTimeout(renderListen, 300);
+  });
+
   // ---------- Watch ----------
   // The three videos most recently saved to the watch list that aren't watched yet.
   function renderWatch() {
@@ -264,7 +298,7 @@
   }
 
   // ---------- go ----------
-  function renderAll() { renderCommonplace(); renderNews(); renderAiDesk(); renderWatch(); }
+  function renderAll() { renderCommonplace(); renderNews(); renderAiDesk(); renderListen(); renderWatch(); }
   renderAll();
 
   CP.onChange(() => { clearTimeout(renderAll.t); renderAll.t = setTimeout(renderCommonplace, 200); });
@@ -273,6 +307,7 @@
 
   loadStories("").then(d => { newsData = d; renderNews(); });
   loadStories("ai-").then(d => { aiNews = d; renderAiDesk(); });
+  loadStories("listen-").then(d => { listenData = d; renderListen(); });
   DataCache.load("ai-videos.json").then(d => { aiVideos = d.videos || []; renderAiDesk(); }).catch(() => {});
   DataCache.load("videos.json")
     .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
@@ -283,5 +318,5 @@
   window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
   // Another device changed something: redraw instead of reloading the page.
   window.onStateSynced = renderAll;
-  window.addEventListener("storage", e => { if (/^(watched-v1|later-v1|ai-later-v1|news-read-v1|news-later-v1|ai-news-later-v1)$/.test(e.key || "")) { renderNews(); renderAiDesk(); renderWatch(); } });
+  window.addEventListener("storage", e => { if (/^(watched-v1|later-v1|ai-later-v1|news-read-v1|news-later-v1|ai-news-later-v1|listen-later-v1)$/.test(e.key || "")) { renderNews(); renderAiDesk(); renderListen(); renderWatch(); } });
 })();
