@@ -8,7 +8,15 @@ result with the NEWS_PASSWORD secret before it is published:
   site/status.json    per-source counts and errors only, no story content
 
 `python scripts/fetch_news.py ai` does the same for the AI section, using
-ai-feeds.json and writing site/ai-news.enc.json and site/ai-status.json.
+ai-feeds.json and writing site/ai-news.enc.json and site/ai-status.json, and
+`python scripts/fetch_news.py listen` for Podcasts & Newsletters (listen-feeds.json).
+
+A source can also set:
+  "kind": "podcast"   episodes from a podcast feed: duration, and "open" (the show's
+                      page, which opens in the publisher's app) as the link
+  "kind": "archive"   a newsletter with no feed: "url" is its archive page and
+                      "pattern" a regex for issue links, with (month)-(day)-(year) groups
+  "max_items", "max_age_days"   instead of MAX_PER_SOURCE / MAX_AGE_HOURS
 
 Article text is cached between runs (.cache/articles) so each story is
 downloaded once. Nothing from the articles is ever printed to the log,
@@ -226,17 +234,19 @@ def article_text(url: str, story_id: str, budget: list) -> list | None:
             return None  # try again next run
         budget[0] -= 1
         markdown = None
+        title = ""
         try:
             time.sleep(FETCH_DELAY)
             resp = SESSION.get(url, timeout=25)
             resp.raise_for_status()
+            title = page_title(resp.text)
             markdown = trafilatura.extract(resp.content, url=url, output_format="markdown",
                                            include_images=True, include_links=False,
                                            include_comments=False, include_tables=False,
                                            favor_precision=True)
         except Exception:
             markdown = None
-        path.write_text(json.dumps({"markdown": markdown}))
+        path.write_text(json.dumps({"markdown": markdown, "title": title}))
     if not markdown:
         return None
     blocks = to_blocks(markdown)
@@ -244,7 +254,112 @@ def article_text(url: str, story_id: str, budget: list) -> list | None:
     return blocks if len(prose) >= 3 and sum(len(x) for x in prose) >= 400 else None
 
 
+def page_title(page: str) -> str:
+    match = re.search(r'<meta[^>]+property="og:title"[^>]+content="([^"]+)"', page) \
+        or re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
+    return strip_tags(match.group(1), 300) if match else ""
+
+
+def duration_seconds(value) -> int:
+    """itunes:duration is "1834", "30:34" or "00:30:34"."""
+    try:
+        secs = 0
+        for part in str(value or "").strip().split(":"):
+            secs = secs * 60 + int(float(part))
+        return secs
+    except ValueError:
+        return 0
+
+
+MONTHS = {m: i for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july",
+                                       "august", "september", "october", "november", "december"], 1)}
+
+
+def collect_podcast(source: dict, cutoff: datetime) -> tuple[list, dict]:
+    """Episodes link to the show's own page ("open"): on a phone it opens in the publisher's app."""
+    status = {"name": source["name"], "stories": 0, "fulltext": 0, "error": None}
+    resp = SESSION.get(source["url"], timeout=25)
+    resp.raise_for_status()
+    feed = feedparser.parse(resp.content)
+    if not feed.entries:
+        raise ValueError("feed had no episodes")
+    episodes = []
+    for rank, entry in enumerate(feed.entries):
+        when = published(entry)
+        if when and when < cutoff:
+            continue
+        guid = entry.get("id") or entry.get("title", "")
+        audio = next((l.get("href", "") for l in entry.get("links", [])
+                      if l.get("rel") == "enclosure" and l.get("type", "").startswith("audio")), "")
+        episodes.append({
+            "id": hashlib.sha1(f"{source['name']}|{guid}".encode()).hexdigest()[:16],
+            "source": source["name"],
+            "kind": "podcast",
+            "title": strip_tags(entry.get("title", ""), 300),
+            "link": source.get("open") or entry.get("link", ""),
+            "audio": audio,
+            "duration": duration_seconds(entry.get("itunes_duration")),
+            "published": when.isoformat() if when else "",
+            "summary": strip_tags(entry.get("summary", "")),
+            "image": "",
+            "rank": rank,
+            "text": None,
+        })
+        if len(episodes) >= source.get("max_items", MAX_PER_SOURCE):
+            break
+    status["stories"] = len(episodes)
+    return episodes, status
+
+
+def collect_archive(source: dict, cutoff: datetime, budget: list) -> tuple[list, dict]:
+    """A newsletter with no feed: the issues linked from its archive page, read like articles."""
+    status = {"name": source["name"], "stories": 0, "fulltext": 0, "error": None}
+    resp = SESSION.get(source["url"], timeout=25)
+    resp.raise_for_status()
+    pattern = re.compile(source["pattern"])
+    found = {}
+    for href, label in re.findall(r'<a\s[^>]*href="([^"]+)"[^>]*>(.*?)</a>', resp.text, re.S):
+        link = requests.compat.urljoin(source["url"], html.unescape(href)).split("#")[0]
+        m = pattern.match(link)
+        if not m or MONTHS.get(m.group(1)) is None:
+            continue
+        try:
+            # Issues go out in the morning (US time); noon UTC keeps the day right in Ireland.
+            when = datetime(int(m.group(3)), MONTHS[m.group(1)], int(m.group(2)), 12, tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        title = strip_tags(label, 300)
+        if link not in found or (title and not found[link][1]):
+            found[link] = (when, title)
+    if not found:
+        raise ValueError("no issues found on the archive page")
+    issues = []
+    for link, (when, title) in sorted(found.items(), key=lambda x: x[1][0], reverse=True):
+        if when < cutoff or len(issues) >= source.get("max_items", MAX_PER_SOURCE):
+            break
+        story_id = hashlib.sha1(link.encode()).hexdigest()[:16]
+        text = article_text(link, story_id, budget) if source.get("fulltext") else None
+        if text:
+            status["fulltext"] += 1
+        if not title:
+            cached = CACHE / f"{story_id}.v3.json"
+            title = json.loads(cached.read_text()).get("title", "") if cached.exists() else ""
+        issues.append({
+            "id": story_id, "source": source["name"], "kind": "newsletter",
+            "title": title or f"{source['name']}, {when:%-d %B %Y}", "link": link,
+            "published": when.isoformat(), "summary": "", "image": "", "rank": len(issues), "text": text,
+        })
+    status["stories"] = len(issues)
+    return issues, status
+
+
 def collect(source: dict, cutoff: datetime, budget: list) -> tuple[list, dict]:
+    if source.get("max_age_days"):
+        cutoff = datetime.now(timezone.utc) - timedelta(days=source["max_age_days"])
+    if source.get("kind") == "podcast":
+        return collect_podcast(source, cutoff)
+    if source.get("kind") == "archive":
+        return collect_archive(source, cutoff, budget)
     status = {"name": source["name"], "stories": 0, "fulltext": 0, "error": None}
     resp = SESSION.get(source["url"], timeout=25)
     resp.raise_for_status()
@@ -277,7 +392,7 @@ def collect(source: dict, cutoff: datetime, budget: list) -> tuple[list, dict]:
             if story["text"]:
                 status["fulltext"] += 1
         stories.append(story)
-        if len(stories) >= MAX_PER_SOURCE:
+        if len(stories) >= source.get("max_items", MAX_PER_SOURCE):
             break
     status["stories"] = len(stories)
     return stories, status

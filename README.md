@@ -11,6 +11,7 @@ published with GitHub Pages, and it opens on Today.
 | Commonplace Book | `commonplace.html` | Highlights and review (private, see below). On the phone tab bar it's "Book". |
 | Writing | `writing.html` | Fiction: stories with drafts that save as you type, story notes (characters, places, world), editor's notes from Claude (it comments, never writes your prose), saved versions, an Ideas inbox (typed, a Commonplace highlight's **Story idea** button, or text shared to Save quote starting "Story idea") and Progress (words and writing days per week up to the end-of-March review). Private, synced to `writing/` in the state repository. On the phone tab bar it's "Write". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
+| Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
 | AI | `ai.html` | One desk with two tabs: News and Videos. |
 | Watch | `watch.html` | The watch list, with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. |
 
@@ -52,6 +53,25 @@ page where the site allows it (not NYT).
 - `site/status.json` (unencrypted) lists per-source counts and errors only.
 - To add or remove a source, edit `feeds.json`. Set `"fulltext": false` for
   paywalled sites.
+
+## Podcasts & Newsletters
+
+`listen.html` has two tabs, from `listen-feeds.json`, fetched with the news by
+`scripts/fetch_news.py listen` (about every 2 hours) and encrypted with the same
+`NEWS_PASSWORD` into `listen-news.enc.json`:
+
+- **Podcasts:** episodes from each show's RSS feed (`"kind": "podcast"`), newest first,
+  with a show filter. **Listen in the NYT app** opens the show's page on nytimes.com
+  (the source's `"open"` address), which the NYT app opens on the phone, and marks the
+  episode played. Played ticks are the synced read ticks.
+- **Newsletters:** 3-2-1 has no feed, so `"kind": "archive"` reads the issue links off
+  its archive page (`"pattern"` matches them and gives the date) and each issue's text
+  is shown in the reader, with Read later (synced) like News. A newsletter with an
+  RSS feed (most Substack and Beehiiv ones) can be added as a plain feed instead.
+
+`"max_items"` and `"max_age_days"` on a source replace the news limits (25 stories,
+48 hours). The front page shows the newest unplayed episode of each show and an
+unread issue from the last week.
 
 ## AI desk
 

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="build" content="__BUILD__">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Podcasts &amp; Newsletters · The Margin</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="The Margin">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16140f" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="news.css">
+<script src="sync.js"></script>
+<script src="datacache.js"></script>
+<script src="toolbar.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Podcasts &amp; Newsletters</h1>
+    <div class="updated" id="updated"></div>
+  </header>
+  <nav class="switch sub" id="desk" aria-label="Podcasts and newsletters">
+    <a href="listen.html#podcasts" data-tab="podcasts" aria-current="page">Podcasts</a><a href="listen.html#newsletters" data-tab="newsletters">Newsletters</a>
+  </nav>
+
+  <section class="unlock" id="unlock" hidden>
+    <p id="unlock-msg">Enter your news password. You'll only need to do this once on each device.</p>
+    <form id="unlock-form">
+      <input type="password" id="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+      <button type="submit">Unlock</button>
+    </form>
+    <div class="error" id="unlock-error"></div>
+  </section>
+
+  <div id="app" hidden>
+    <div class="toolbar" id="show-bar">
+      <select class="channel-filter" id="show" aria-label="Filter by show"></select>
+    </div>
+    <div class="warn" id="warn" hidden></div>
+    <main class="list" id="list"></main>
+  </div>
+</div>
+
+<script src="news-core.js"></script>
+<script>
+  // Podcasts & Newsletters. Built by `fetch_news.py listen` from listen-feeds.json, encrypted with the news password.
+  //  - Podcasts: new episodes of each show. "Listen in the NYT app" opens the show's page on nytimes.com, which
+  //    the NYT app takes over on the phone; it also marks the episode played. Played ticks are the synced read ticks.
+  //  - Newsletters: each issue readable here, with Read later (listen-later-v1, synced) like News.
+  // Everything here is stored on this device only.
+  const { load, store, el, ago } = NewsCore;
+  const $ = id => document.getElementById(id);
+  const KEYS = { read: "news-read-v1", later: "listen-later-v1", show: "listen-show-v1" };
+  const st = {
+    read: new Set(load(KEYS.read, [])),
+    later: load(KEYS.later, []),
+    save() { store(KEYS.read, [...this.read]); store(KEYS.later, this.later); },
+    changed(s, paint) { paint(); },
+  };
+  let tab = "podcasts", items = [], encrypted = null, show = load(KEYS.show, "");
+
+  const minutes = secs => { const m = Math.round(secs / 60); return m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}` : `${Math.max(m, 1)} min`; };
+  const day = iso => {
+    if (!iso) return "";
+    const d = new Date(iso), days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / 86400000);
+    if (days <= 0) return "Today";
+    if (days === 1) return "Yesterday";
+    return d.toLocaleDateString("en-GB", days < 7 ? { weekday: "long" } : { weekday: "short", day: "numeric", month: "short" });
+  };
+  const podcasts = () => items.filter(x => x.kind === "podcast");
+  const newsletters = () => items.filter(x => x.kind !== "podcast");
+
+  function episodeCard(s) {
+    const listen = el("a", { className: "tick", textContent: "Listen in the NYT app ↗", href: s.link, target: "_blank", rel: "noopener" });
+    const played = el("button", { className: "tick" });
+    const node = el("article", { className: "card story" }, [
+      el("div", { className: "story-top" }, [el("div", { className: "text" }, [
+        el("div", { className: "sub", textContent: [s.source, day(s.published), s.duration ? minutes(s.duration) : ""].filter(Boolean).join(" · ") }),
+        el("p", { className: "title", textContent: s.title }),
+        el("p", { className: "summary", textContent: s.summary }),
+      ])]),
+      el("div", { className: "story-actions" }, [listen, played]),
+    ]);
+    node.dataset.id = s.id;
+    const paint = () => {
+      const r = st.read.has(s.id);
+      node.classList.toggle("watched", r);
+      played.textContent = r ? "Played ✓" : "Mark played";
+    };
+    const set = value => { if (value) st.read.add(s.id); else st.read.delete(s.id); st.save(); paint(); };
+    listen.addEventListener("click", () => set(true));
+    played.addEventListener("click", () => set(!st.read.has(s.id)));
+    paint();
+    return node;
+  }
+
+  function buildShowMenu() {
+    const names = [...new Set(podcasts().map(s => s.source))];
+    if (show && !names.includes(show)) show = "";
+    $("show").replaceChildren(el("option", { value: "", textContent: "All shows" }), ...names.map(n => el("option", { value: n, textContent: n })));
+    $("show").value = show;
+  }
+  function render() {
+    $("show-bar").style.display = tab === "podcasts" ? "" : "none";   // .toolbar sets display, so hidden alone does nothing
+    const list = tab === "podcasts" ? podcasts().filter(s => !show || s.source === show) : newsletters();
+    if (!list.length) {
+      const [title, text] = tab === "podcasts" ? ["No new episodes.", "Check back after the next update."] : ["No issues yet.", "Check back after the next update."];
+      return $("list").replaceChildren(el("div", { className: "empty" }, [el("strong", { textContent: title }), document.createTextNode(text)]));
+    }
+    $("list").replaceChildren(...list.map(s => (s.kind === "podcast" ? episodeCard(s) : NewsCore.storyCard(s, st))));
+  }
+
+  function showTab(name) {
+    tab = name;
+    document.querySelectorAll("#desk a").forEach(a => {
+      if (a.dataset.tab === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    if (!$("app").hidden) render();
+  }
+  document.querySelectorAll("#desk a").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault();
+    showTab(a.dataset.tab);
+    history.replaceState(null, "", location.pathname + `#${a.dataset.tab}`);
+  }));
+  $("show").addEventListener("change", e => { show = e.target.value; store(KEYS.show, show); render(); });
+  const params = new URLSearchParams(location.search);
+  showTab(location.hash === "#newsletters" ? "newsletters" : "podcasts");
+
+  function showUnlock(message) {
+    $("app").hidden = true;
+    $("unlock").hidden = false;
+    if (message) $("unlock-msg").textContent = message;
+  }
+  NewsCore.wireUnlock({ form: $("unlock-form"), input: $("password"), errorEl: $("unlock-error"), getEnc: () => encrypted, onData: start });
+  function start(data) {
+    items = data.stories || [];
+    $("updated").textContent = data.updated ? `Updated ${ago(data.updated)}` : "";
+    $("unlock").hidden = true;
+    $("app").hidden = false;
+    buildShowMenu();
+    // The front page links to an issue as listen.html?story=<id>: open it in the reader.
+    const id = params.get("story");
+    const wanted = id && items.find(x => x.id === id);
+    if (wanted && wanted.kind !== "podcast") showTab("newsletters");
+    render();
+    if (id) {
+      const u = new URL(location.href);
+      u.searchParams.delete("story");
+      history.replaceState(null, "", u.pathname + u.search + u.hash);
+      const node = document.querySelector(`#list [data-id="${CSS.escape(id)}"]`);
+      if (node) {
+        node.scrollIntoView();
+        const btn = node.querySelector(".story-actions > :first-child");
+        if (btn && btn.tagName === "BUTTON") btn.click();
+      }
+    }
+  }
+
+  function refreshFromStorage() {
+    if ($("app").hidden) return;
+    st.read = new Set(load(KEYS.read, []));
+    st.later = load(KEYS.later, []);
+    if (document.querySelector(".reader")) return;   // don't close an open issue
+    render();
+  }
+  let refreshTimer;
+  const refreshSoon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshFromStorage, 150); };
+  window.addEventListener("pageshow", e => { if (e.persisted) refreshSoon(); });
+  window.onStateSynced = refreshSoon;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });
+  window.addEventListener("storage", e => { if ([KEYS.read, KEYS.later].includes(e.key)) refreshSoon(); });
+
+  (async () => {
+    try {
+      const status = await fetch(`listen-status.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+      if (status && status.configured === false) {
+        showUnlock("This isn't set up yet: the NEWS_PASSWORD secret hasn't been added to the repository.");
+        $("unlock-form").hidden = true;
+        return;
+      }
+      const failed = (status?.sources || []).filter(s => s.error).map(s => s.name);
+      if (failed.length) { $("warn").textContent = `Couldn't refresh: ${failed.join(", ")}`; $("warn").hidden = false; }
+      encrypted = await DataCache.load("listen-news.enc.json");
+      const key = await NewsCore.savedKey();
+      if (key) {
+        try { return start(await NewsCore.decrypt(encrypted, key)); } catch (e) { /* password changed */ }
+      }
+      showUnlock();
+    } catch (e) {
+      showUnlock("Couldn't load podcasts and newsletters yet. They arrive with the next update.");
+      $("unlock-form").hidden = true;
+    }
+  })();
+</script>
+<script src="updater.js"></script>
+</body>
+</html>
