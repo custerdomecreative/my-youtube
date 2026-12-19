@@ -223,35 +223,62 @@ def to_blocks(markdown: str) -> list:
     return blocks
 
 
-def article_text(url: str, story_id: str, budget: list) -> list | None:
+# A page that couldn't be downloaded (blocked, timed out, a server error) is tried
+# again on later runs, at most this many times, instead of being cached as empty for good.
+MAX_FETCH_TRIES = 6
+# Why article downloads failed in this run, e.g. {"HTTP 403": 9}. Only status codes and
+# error types go to the log, never article content.
+FETCH_ERRORS: dict = {}
+
+
+def article_text(url: str, story_id: str, budget: list, fallback_html: str = "") -> list | None:
     """Readable blocks for one article. The raw extracted markdown is cached,
-    so changes to to_blocks() apply without downloading articles again."""
+    so changes to to_blocks() apply without downloading articles again.
+
+    fallback_html is the article as the feed carries it (content:encoded), used
+    when the page itself can't be downloaded."""
     path = CACHE / f"{story_id}.v3.json"
-    if path.exists():
-        markdown = json.loads(path.read_text()).get("markdown")
-    else:
-        if budget[0] <= 0:
-            return None  # try again next run
+    cached = json.loads(path.read_text()) if path.exists() else None
+    markdown = cached.get("markdown") if cached else None
+    # Older caches stored a failed download as an empty entry with no "tries": count it as one try.
+    tries = (cached.get("tries", 1) if cached else 0) if not markdown else 0
+    if not markdown and tries < MAX_FETCH_TRIES and budget[0] > 0:
         budget[0] -= 1
-        markdown = None
-        title = ""
+        title = cached.get("title", "") if cached else ""
         try:
             time.sleep(FETCH_DELAY)
             resp = SESSION.get(url, timeout=25)
             resp.raise_for_status()
             title = page_title(resp.text)
-            markdown = trafilatura.extract(resp.content, url=url, output_format="markdown",
-                                           include_images=True, include_links=False,
-                                           include_comments=False, include_tables=False,
-                                           favor_precision=True)
-        except Exception:
-            markdown = None
-        path.write_text(json.dumps({"markdown": markdown, "title": title}))
+            markdown = extract(resp.content, url)
+            if not markdown:
+                reason = "no article text on page"
+        except requests.HTTPError as exc:
+            reason = f"HTTP {exc.response.status_code}"
+        except Exception as exc:
+            reason = type(exc).__name__
+        if markdown:
+            path.write_text(json.dumps({"markdown": markdown, "title": title}))
+        else:
+            FETCH_ERRORS[reason] = FETCH_ERRORS.get(reason, 0) + 1
+            path.write_text(json.dumps({"markdown": None, "title": title, "tries": tries + 1}))
+    if not markdown and fallback_html:
+        markdown = extract(fallback_html, url)
     if not markdown:
         return None
     blocks = to_blocks(markdown)
     prose = [block_text(b) for b in blocks if block_text(b)]
     return blocks if len(prose) >= 3 and sum(len(x) for x in prose) >= 400 else None
+
+
+def extract(page, url: str) -> str | None:
+    try:
+        return trafilatura.extract(page, url=url, output_format="markdown",
+                                   include_images=True, include_links=False,
+                                   include_comments=False, include_tables=False,
+                                   favor_precision=True)
+    except Exception:
+        return None
 
 
 def page_title(page: str) -> str:
@@ -278,6 +305,7 @@ MONTHS = {m: i for i, m in enumerate(["january", "february", "march", "april", "
 def collect_podcast(source: dict, cutoff: datetime) -> tuple[list, dict]:
     """Episodes link to the show's own page ("open"): on a phone it opens in the publisher's app."""
     status = {"name": source["name"], "stories": 0, "fulltext": 0, "error": None}
+    FETCH_ERRORS.clear()
     resp = SESSION.get(source["url"], timeout=25)
     resp.raise_for_status()
     feed = feedparser.parse(resp.content)
@@ -361,6 +389,7 @@ def collect(source: dict, cutoff: datetime, budget: list) -> tuple[list, dict]:
     if source.get("kind") == "archive":
         return collect_archive(source, cutoff, budget)
     status = {"name": source["name"], "stories": 0, "fulltext": 0, "error": None}
+    FETCH_ERRORS.clear()
     resp = SESSION.get(source["url"], timeout=25)
     resp.raise_for_status()
     feed = feedparser.parse(resp.content)
@@ -388,13 +417,17 @@ def collect(source: dict, cutoff: datetime, budget: list) -> tuple[list, dict]:
             "text": None,
         }
         if source.get("fulltext") and not SKIP_FULLTEXT.search(link):
-            story["text"] = article_text(link, story_id, budget)
+            feed_html = (entry.get("content") or [{}])[0].get("value", "")
+            story["text"] = article_text(link, story_id, budget, feed_html)
             if story["text"]:
                 status["fulltext"] += 1
         stories.append(story)
         if len(stories) >= source.get("max_items", MAX_PER_SOURCE):
             break
     status["stories"] = len(stories)
+    if FETCH_ERRORS:
+        print(f"  {source['name']}: article downloads failed: "
+              + ", ".join(f"{k} x{v}" for k, v in sorted(FETCH_ERRORS.items())))
     return stories, status
 
 
