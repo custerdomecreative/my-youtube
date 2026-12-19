@@ -46,7 +46,7 @@ jobs:
         run: |
           python scripts/fetch_feeds.py & videos=$!
           python scripts/fetch_feeds.py ai & ai_videos=$!
-          pip install --quiet feedparser trafilatura cryptography requests || echo "::warning::pip install failed"
+          pip install --quiet feedparser trafilatura cryptography requests curl_cffi || echo "::warning::pip install failed"
           python scripts/fetch_catalog.py & catalog=$!
           python scripts/fetch_news.py & news=$!
           python scripts/fetch_news.py ai & ai_news=$!
