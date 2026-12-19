@@ -38,6 +38,12 @@ from pathlib import Path
 import feedparser
 import requests
 import trafilatura
+try:
+    # Sends requests that look like a real Chrome browser. Some sites (VGC since
+    # 18 Dec 2026) refuse plain Python requests from GitHub's servers with a 403.
+    from curl_cffi import requests as browser_requests
+except ImportError:
+    browser_requests = None
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
@@ -248,6 +254,11 @@ def article_text(url: str, story_id: str, budget: list, fallback_html: str = "")
         try:
             time.sleep(FETCH_DELAY)
             resp = SESSION.get(url, timeout=25)
+            if resp.status_code in (403, 429) and browser_requests:
+                resp = browser_requests.get(url, impersonate="chrome", timeout=25,
+                                            headers={"Accept-Language": "en-IE,en;q=0.9"})
+                if resp.status_code >= 400:
+                    raise requests.HTTPError(response=resp)
             resp.raise_for_status()
             title = page_title(resp.text)
             markdown = extract(resp.content, url)

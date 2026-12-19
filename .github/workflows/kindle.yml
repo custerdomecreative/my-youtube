@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install
-        run: pip install --quiet feedparser trafilatura cryptography requests
+        run: pip install --quiet feedparser trafilatura cryptography requests curl_cffi
       - name: Send
         env:
           SCHEDULE: ${{ github.event.schedule }}
