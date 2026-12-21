@@ -11,8 +11,8 @@ published with GitHub Pages, and it opens on Today.
 | Commonplace Book | `commonplace.html` | Highlights and review (private, see below). On the phone tab bar it's "Book". |
 | Writing | `writing.html` | Fiction: stories with drafts that save as you type, story notes (characters, places, world), editor's notes from Claude (it comments, never writes your prose), saved versions, an Ideas inbox (typed, a Commonplace highlight's **Story idea** button, or text shared to Save quote starting "Story idea") and Progress (words and writing days per week up to the end-of-March review). Private, synced to `writing/` in the state repository. On the phone tab bar it's "Write". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
-| Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app), Triple Click (opens in Apple Podcasts) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
-| Games | `games.html` | Three tabs: **Playing** (the games on the Backloggd "Playing" shelf, each with its play journal), **News** (games feeds) and **Videos** (the games channels). |
+| Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
+| Games | `games.html` | Four tabs: **Playing** (the games on the Backloggd "Playing" shelf, each with its play journal), **News** (games feeds), **Videos** (the games channels) and **Podcasts** (games podcasts). |
 | Watch | `watch.html` | The watch list (everything but the games channels), with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. |
 
 Old links still work: `channels.html` goes to the Channels tab and `today.html` goes to Today.
@@ -65,8 +65,7 @@ page where the site allows it (not NYT).
 - **Podcasts:** episodes from each show's RSS feed (`"kind": "podcast"`), newest first,
   with a show filter. **Listen in the NYT app** opens the show's page on nytimes.com
   (the source's `"open"` address), which the NYT app opens on the phone, and marks the
-  episode played. A show with `"app"` names another app on the button: Triple Click
-  opens in Apple Podcasts. Played ticks are the synced read ticks.
+  episode played. A show with `"app"` names another app on the button. Played ticks are the synced read ticks.
 - **Newsletters:** 3-2-1 has no feed, so `"kind": "archive"` reads the issue links off
   its archive page (`"pattern"` matches them and gives the date) and each issue's text
   is shown in the reader, with Read later (synced) like News. A newsletter with an
@@ -78,7 +77,7 @@ unread issue from the last week.
 
 ## Games desk
 
-`games.html` has three tabs:
+`games.html` has four tabs:
 
 - **Playing**: the games on the Backloggd "Playing" shelf (user `custerdome`), from
   `playing.json` at the top of this repository, which the update job publishes as
@@ -95,6 +94,9 @@ unread issue from the last week.
 - **Videos**: `games-channels.json`, fetched by `scripts/fetch_feeds.py games` into
   `games-videos.json` (each video tagged `"section": "games"`). They're browsable in
   Watch's Channels tab too (`"catalog": true`).
+- **Podcasts**: `gamepods-feeds.json` (Triple Click, which opens in Apple Podcasts),
+  fetched by `scripts/fetch_news.py gamepods` into `gamepods-news.enc.json`. Same
+  format as `listen-feeds.json`; played ticks are shared with Podcasts & Newsletters.
 
 Read and watched ticks are shared with News and Watch; Read Later and Watch Later
 are the Games ones (`games-news-later-v1`, `games-later-v1`), synced like the rest.

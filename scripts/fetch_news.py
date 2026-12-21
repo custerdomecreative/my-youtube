@@ -10,7 +10,8 @@ result with the NEWS_PASSWORD secret before it is published:
 `python scripts/fetch_news.py listen` does the same for Podcasts & Newsletters,
 using listen-feeds.json and writing site/listen-news.enc.json, and
 `python scripts/fetch_news.py games` for the Games desk (games-feeds.json,
-site/games-news.enc.json and site/games-status.json).
+site/games-news.enc.json and site/games-status.json), and `gamepods` for its
+Podcasts tab (gamepods-feeds.json).
 
 A source can also set:
   "kind": "podcast"   episodes from a podcast feed: duration, and "open" (the show's

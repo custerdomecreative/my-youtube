@@ -7,7 +7,6 @@
   {"name": "Jason Schreier", "id": "UCQoOmu6mKZkXTnwZcpD8Ciw", "catalog": true},
   {"name": "Retro Rebound", "id": "UCZ7H0l_I1gPOGsz0bU_V1MQ", "catalog": true},
   {"name": "Nintendo Life", "id": "UCl7ZXbZUCWI2Hz--OrO4bsA", "catalog": true},
-  {"name": "speedsultan", "id": "UCyz2HaVvdPAimpCqxSaaYuQ", "catalog": true},
   {"name": "Liam Triforce", "id": "UCWQfbcMGyrPDlIU7wV7aAOQ", "catalog": true},
   {"name": "MrMattyPlays", "id": "UCmXH6CX_juGwNFTj3PESdoA", "catalog": true},
   {"name": "Modern Vintage Gamer", "id": "UCjFaPUcJU1vwk193mnW_w1w", "catalog": true},
@@ -16,5 +15,7 @@
   {"name": "Sayaka's Digital Attic", "id": "UC2OYnh5nKWUnzj5D1Xt9Kdw", "catalog": true},
   {"name": "orbalology", "id": "UCUz2ohlrFiEzlrFgx9ZGKiw", "catalog": true},
   {"name": "Shredded Otaku", "id": "UCdz4-IpA6MVK_DMPXG-R2nA", "catalog": true},
-  {"name": "StrawHatMidas", "id": "UCgjTkDkNo3wNnOT6Vj1bJrw", "catalog": true}
+  {"name": "StrawHatMidas", "id": "UCgjTkDkNo3wNnOT6Vj1bJrw", "catalog": true},
+  {"name": "Wavelengths", "handle": "@itswavelengths", "catalog": true},
+  {"name": "Macho Nacho Productions", "handle": "@MachoNachoProductions", "catalog": true}
 ]

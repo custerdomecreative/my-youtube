@@ -120,7 +120,7 @@
     write: { label: "Writing", tab: "Write", href: "writing.html", icon: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4" },
     news: { label: "News", tab: "News", href: "news.html", icon: "M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5" },
     listen: { label: "Podcasts & Newsletters", tab: "Listen", href: "listen.html", icon: "M3 14v-2a9 9 0 0 1 18 0v2M3 14h4v6H4a1 1 0 0 1-1-1zM21 14h-4v6h3a1 1 0 0 0 1-1z" },
-    games: { label: "Games", tab: "Games", href: "games.html", icon: "M6 9h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.4 1.8L15 14H9l-1.6 1.8A3 3 0 0 1 2 14v-1a4 4 0 0 1 4-4zM7 11v3M5.5 12.5h3M15.5 12h.01M17.5 13.5h.01" },
+    games: { label: "Games", tab: "Games", href: "games.html", icon: "M8 6h8c3.3 0 6 2.7 6 6v4.2a2.8 2.8 0 0 1-5 1.7L15.2 16H8.8L7 17.9a2.8 2.8 0 0 1-5-1.7V12c0-3.3 2.7-6 6-6zM8 9.5v4M6 11.5h4M15.5 10.5h.01M17.8 12.8h.01" },
     watch: { label: "Watch", tab: "Watch", href: "watch.html", icon: "M3 6h18v12H3zM10 9.5v5l4.5-2.5z" },
   };
   // Sections kept in the app but left out of the navigation for now. Writing (writing.html) is hidden at
