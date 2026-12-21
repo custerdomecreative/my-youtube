@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="build" content="__BUILD__">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Games · The Margin</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="The Margin">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16140f" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="news.css">
+<script src="sync.js"></script>
+<script src="datacache.js"></script>
+<script src="toolbar.js"></script>
+<style>
+  /* Playing: one block per game on the Backloggd "Playing" shelf, with its play journal */
+  .game { padding: 18px 0 22px; border-top: 1px solid var(--line); }
+  .game:first-child { border-top: 0; padding-top: 8px; }
+  .game-head { display: flex; gap: 14px; align-items: flex-start; }
+  .game-head .cover { flex: none; width: 64px; height: 85px; border-radius: 4px; object-fit: cover; background: var(--tint); }
+  .game-head h2 { margin: 2px 0 4px; font: 600 22px/1.2 var(--serif); }
+  .game-head .sub a { color: inherit; }
+  .jnote { margin: 14px 0 0; padding-left: 12px; border-left: 2px solid var(--line); }
+  .jnote p { margin: 0 0 4px; font: 400 18px/1.45 var(--serif); overflow-wrap: anywhere; white-space: pre-wrap; }
+  .jnote .sub button, .jnote .sub select { margin-left: 8px; font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  .jnote .raw { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .jnote textarea, .add-note textarea { width: 100%; box-sizing: border-box; min-height: 64px; font: 400 16px/1.4 var(--serif); padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  .add-note { margin-top: 14px; }
+  .add-note .row { display: flex; gap: 8px; margin-top: 6px; }
+  .more-notes { margin-top: 10px; }
+  .section-label { margin: 28px 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pick-game { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .hint { color: var(--muted); font-size: 14px; }
+  .hint code { font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Games</h1>
+    <div class="updated" id="updated"></div>
+  </header>
+  <nav class="switch sub" id="desk" aria-label="The Games desk">
+    <a href="games.html#playing" data-tab="playing" aria-current="page">Playing</a><a href="games.html#news" data-tab="news">News</a><a href="games.html#videos" data-tab="videos">Videos</a>
+  </nav>
+
+  <!-- Playing: what's on the Backloggd "Playing" shelf, and the play journal -->
+  <section id="p-playing">
+    <div class="warn" id="pwarn" hidden></div>
+    <main id="plist"><p class="loading">Loading…</p></main>
+  </section>
+
+  <!-- News: the games feeds, with the same password and reader as News -->
+  <section id="p-news" hidden>
+    <section class="unlock" id="unlock" hidden>
+      <p id="unlock-msg">Enter your news password. You'll only need to do this once on each device.</p>
+      <form id="unlock-form">
+        <input type="password" id="password" autocomplete="current-password" placeholder="Password" aria-label="Password">
+        <button type="submit">Unlock</button>
+      </form>
+      <div class="error" id="unlock-error"></div>
+    </section>
+    <div id="news-app" hidden>
+      <div class="toolbar">
+        <div class="tabs" role="group" aria-label="News view">
+          <button class="tab" data-view="new" aria-pressed="true">New<span class="count" id="ncount-new"></span></button>
+          <button class="tab" data-view="later" aria-pressed="false">Later<span class="count" id="ncount-later"></span></button>
+          <button class="tab" data-view="all" aria-pressed="false">All<span class="count" id="ncount-all"></span></button>
+        </div>
+      </div>
+      <div class="bulk" id="nbulk" hidden><button class="tick" id="nmark-all"></button></div>
+      <div class="warn" id="nwarn" hidden></div>
+      <main class="list" id="nlist"></main>
+    </div>
+  </section>
+
+  <!-- Videos: the games channels -->
+  <section id="p-videos" hidden>
+    <div class="toolbar">
+      <div class="tabs" role="group" aria-label="Video view">
+        <button class="tab" data-view="new" aria-pressed="true">New<span class="count" id="vcount-new"></span></button>
+        <button class="tab" data-view="playing" aria-pressed="false">Playing<span class="count" id="vcount-playing"></span></button>
+        <button class="tab" data-view="later" aria-pressed="false">Later<span class="count" id="vcount-later"></span></button>
+        <button class="tab" data-view="favs" aria-pressed="false">★<span class="count" id="vcount-favs"></span></button>
+        <button class="tab" data-view="all" aria-pressed="false">All<span class="count" id="vcount-all"></span></button>
+      </div>
+    </div>
+    <div class="bulk" id="vbulk" hidden><button class="tick" id="vmark-all"></button></div>
+    <div class="warn" id="vwarn" hidden></div>
+    <main class="list" id="vlist"></main>
+  </section>
+
+</div>
+
+<script src="news-core.js"></script>
+<script src="player.js"></script>
+<script src="gm-data.js"></script>
+<script>
+  // The Games desk: what's being played (with the play journal, gm-data.js), games news and games videos.
+  // Read and watched ticks are shared with News and Watch; the Read Later and Watch Later lists are the
+  // Games ones (games-news-later-v1, games-later-v1), synced like the others.
+  const { load, store } = NewsCore;
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+
+  // ---------- Tabs: Playing / News / Videos ----------
+  const TABS = ["playing", "news", "videos"];
+  let tab = "playing";
+  function showTab(name) {
+    tab = name;
+    for (const t of TABS) $(`p-${t}`).hidden = t !== name;
+    document.querySelectorAll("#desk a").forEach(a => {
+      if (a.dataset.tab === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  }
+  document.querySelectorAll("#desk a").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault();
+    showTab(a.dataset.tab);
+    history.replaceState(null, "", location.pathname + location.search + `#${a.dataset.tab}`);
+  }));
+  showTab(params.get("v") ? "videos" : params.get("story") ? "news" : TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "playing");
+
+  // ---------- Playing ----------
+  const fmtDay = iso => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const shownAll = new Set();   // games whose whole journal is open
+  function coverImg(g) {
+    if (!g.cover) return el("div", { className: "cover" });
+    const img = el("img", { className: "cover", src: g.cover, alt: "", loading: "lazy" });
+    img.referrerPolicy = "no-referrer";
+    img.addEventListener("error", () => img.replaceWith(el("div", { className: "cover" })));
+    return img;
+  }
+  function noteEl(e) {
+    const box = el("div", { className: "jnote" });
+    const edit = el("button", { type: "button", textContent: "Edit" });
+    const del = el("button", { type: "button", textContent: "Delete" });
+    const bits = [fmtDay(e.at), e.src === "voice" ? "voice note" : "typed", e.src === "voice" && !e.tidied ? "not tidied yet" : ""].filter(Boolean).join(" · ");
+    const kids = [el("p", { textContent: e.text || e.raw }), el("div", { className: "sub" }, [document.createTextNode(bits), edit, del])];
+    if (e.src === "voice" && e.raw && e.text && e.text !== e.raw) kids.push(el("details", { className: "raw" }, [el("summary", { textContent: "As spoken" }), document.createTextNode(e.raw)]));
+    box.replaceChildren(...kids);
+    edit.addEventListener("click", () => {
+      const ta = el("textarea", { value: e.text || e.raw });
+      const save = el("button", { className: "tick", type: "button", textContent: "Save" });
+      const cancel = el("button", { className: "tick", type: "button", textContent: "Cancel" });
+      box.replaceChildren(ta, el("div", { className: "row" }, [save, cancel]));
+      ta.focus();
+      save.addEventListener("click", () => { if (ta.value.trim()) GM.setText(e.id, ta.value); else renderPlaying(); });
+      cancel.addEventListener("click", renderPlaying);
+    });
+    del.addEventListener("click", () => {
+      GM.remove(e.id);
+      toastUndo("Note deleted", () => GM.restore(e.id));
+    });
+    return box;
+  }
+  function addNoteEl(slug) {
+    const ta = el("textarea", { placeholder: "A thought about where you're up to…", ariaLabel: "Add a note" });
+    const save = el("button", { className: "tick", type: "button", textContent: "Add note" });
+    save.addEventListener("click", () => { if (GM.addTyped(slug, ta.value)) ta.value = ""; });
+    return el("div", { className: "add-note" }, [ta, el("div", { className: "row" }, [save])]);
+  }
+  function gameBlock(g, playingNow) {
+    const notes = GM.entries(g.slug), all = shownAll.has(g.slug), shown = all ? notes : notes.slice(0, 3);
+    const sub = playingNow
+      ? [document.createTextNode(`Playing · ${notes.length ? `${notes.length} ${notes.length === 1 ? "note" : "notes"} · ` : ""}`), el("a", { href: g.url, target: "_blank", rel: "noopener", textContent: "Backloggd ↗" })]
+      : [document.createTextNode(`${notes.length} ${notes.length === 1 ? "note" : "notes"}`)];
+    const block = el("article", { className: "game" }, [
+      el("div", { className: "game-head" }, [coverImg(g), el("div", {}, [el("h2", { textContent: g.title }), el("div", { className: "sub" }, sub)])]),
+      ...shown.map(noteEl),
+    ]);
+    if (notes.length > shown.length || all && notes.length > 3) {
+      const more = el("button", { className: "tick more-notes", type: "button", textContent: all ? "Show fewer" : `All ${notes.length} notes` });
+      more.addEventListener("click", () => { all ? shownAll.delete(g.slug) : shownAll.add(g.slug); renderPlaying(); });
+      block.append(more);
+    }
+    if (playingNow) block.append(addNoteEl(g.slug));
+    return block;
+  }
+  function unfiledBlock(list, games) {
+    return el("article", { className: "game" }, [
+      el("h2", { className: "section-label", textContent: "Which game?" }),
+      ...list.map(e => {
+        const n = noteEl(e);
+        n.append(el("div", { className: "pick-game" }, games.map(g => {
+          const b = el("button", { className: "tick", type: "button", textContent: g.title });
+          b.addEventListener("click", () => GM.setGame(e.id, g.slug));
+          return b;
+        })));
+        return n;
+      }),
+    ]);
+  }
+  function renderPlaying() {
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#plist textarea")) return;   // don't wipe a note being typed
+    const info = GM.playingInfo(), now = GM.playing();
+    const nowSlugs = new Set(now.map(g => g.slug));
+    const earlier = GM.games().filter(g => !nowSlugs.has(g.slug));
+    const unfiled = GM.unfiled();
+    const out = [];
+    if (unfiled.length) out.push(unfiledBlock(unfiled, now.length ? now : earlier));
+    out.push(...now.map(g => gameBlock(g, true)));
+    if (!now.length) out.push(el("div", { className: "empty" }, [el("strong", { textContent: info ? "Nothing on the go." : "Loading…" }),
+      document.createTextNode(info ? "Mark a game as Playing on Backloggd and it shows up here after the next update." : "")]));
+    if (earlier.length) out.push(el("h2", { className: "section-label", textContent: "Earlier games" }), ...earlier.map(g => gameBlock(g, false)));
+    const st = GM.getStatus();
+    const hints = [];
+    if (!GM.hasToken()) hints.push("Sync isn't set up on this device, so notes stay here until it is (set it up in Watch).");
+    else if (!GM.hasKey()) hints.push("Voice notes are kept as spoken until this device has your Anthropic key (add it in the Commonplace Book), then Claude tidies them.");
+    hints.push("Voice notes: a “Game note” Shortcut that saves your dictation to games/inbox/ in my-youtube-state (a copy of your Voice note Shortcut with that folder) files them here.");
+    out.push(el("p", { className: "hint", textContent: [st.text && !["synced", "setup", "idle"].includes(st.state) ? st.text : "", ...hints].filter(Boolean).join(" ") }));
+    $("plist").replaceChildren(...out);
+    $("pwarn").hidden = !(info && info.error);
+    if (info && info.error) $("pwarn").textContent = `Couldn't read Backloggd at the last update, so this is the list from ${ago(info.updated)}.`;
+  }
+  let undoTimer = null;
+  function toastUndo(text, undo) {
+    const w = $("pwarn");
+    const b = el("button", { className: "tick", type: "button", textContent: "Undo" });
+    b.addEventListener("click", () => { clearTimeout(undoTimer); w.hidden = true; undo(); });
+    w.replaceChildren(document.createTextNode(text + " "), b);
+    w.hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => { w.hidden = true; }, 8000);
+  }
+  GM.onChange(() => { clearTimeout(renderPlaying.t); renderPlaying.t = setTimeout(renderPlaying, 50); });
+  renderPlaying();
+  GM.loadPlaying().then(renderPlaying);
+  GM.sync();
+
+  // ---------- News ----------
+  const NK = { read: "news-read-v1", later: "games-news-later-v1" };
+  const ns = {
+    read: new Set(load(NK.read, [])),
+    later: load(NK.later, []),
+    save() { store(NK.read, [...this.read]); store(NK.later, this.later); },
+    changed(s, paint) { if (nBelongs(s)) { paint(); nCounts(); } else nRender(); },
+  };
+  let nView = "new", stories = [], encrypted = null, newsReady = false;
+  const nIsLater = id => ns.later.some(s => s.id === id);
+  function nInView(name) {
+    if (name === "new") return stories.filter(s => !ns.read.has(s.id) && !nIsLater(s.id));
+    if (name === "later") return ns.later;
+    return stories;
+  }
+  const nBelongs = s => nInView(nView).some(x => x.id === s.id);
+  function nSetView(name) {
+    nView = name; nClearUndo();
+    document.querySelectorAll("#news-app .tab").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === name)));
+  }
+  function nCounts() {
+    for (const name of ["new", "later", "all"]) $(`ncount-${name}`).textContent = nInView(name).length;
+    nUpdateBulk();
+  }
+  function nRender() {
+    const shown = nInView(nView);
+    nCounts();
+    if (!shown.length) {
+      const [title, text] = { new: ["All caught up.", "That's the games news for now."], later: ["Nothing saved.", "Tap “Read later” on a story to keep it here."],
+        all: ["Nothing here yet.", "Check back after the next update."] }[nView];
+      $("nlist").replaceChildren(el("div", { className: "empty" }, [el("strong", { textContent: title }), document.createTextNode(text)]));
+      return;
+    }
+    $("nlist").replaceChildren(...shown.map(s => NewsCore.storyCard(s, ns)));
+  }
+  let nUndo = null, nUndoTimer = null;
+  function nClearUndo() { nUndo = null; clearTimeout(nUndoTimer); }
+  function nUpdateBulk() {
+    if (nUndo) { $("nbulk").hidden = false; $("nmark-all").textContent = `Undo — marked ${nUndo.length} as read`; return; }
+    const n = nView === "new" ? nInView("new").length : 0;
+    $("nbulk").hidden = !n;
+    $("nmark-all").textContent = n === 1 ? "Mark as read" : `Mark all ${n} as read`;
+  }
+  $("nmark-all").addEventListener("click", () => {
+    if (nUndo) { nUndo.forEach(id => ns.read.delete(id)); nClearUndo(); }
+    else {
+      nUndo = nInView("new").map(x => x.id);
+      nUndo.forEach(id => ns.read.add(id));
+      nUndoTimer = setTimeout(() => { nUndo = null; nUpdateBulk(); }, 8000);
+    }
+    ns.save();
+    nRender();
+  });
+  document.querySelectorAll("#news-app .tab").forEach(b => b.addEventListener("click", () => { nSetView(b.dataset.view); nRender(); }));
+
+  NewsCore.wireUnlock({ form: $("unlock-form"), input: $("password"), errorEl: $("unlock-error"), getEnc: () => encrypted, onData: startNews });
+  function showUnlock(message) {
+    $("news-app").hidden = true;
+    $("unlock").hidden = false;
+    if (message) $("unlock-msg").textContent = message;
+  }
+  function startNews(data) {
+    stories = data.stories || [];
+    if (ns.read.size > 5000) { ns.read = new Set([...ns.read].slice(-5000)); ns.save(); }
+    $("unlock").hidden = true;
+    $("news-app").hidden = false;
+    newsReady = true;
+    nRender();
+    openStory();
+  }
+  // A story links here as games.html?story=<id>. The address keeps ?story= until the story is open,
+  // because a sync or update can reload the page first and would lose it.
+  function openStory() {
+    const id = params.get("story");
+    if (!id) return;
+    const find = () => document.querySelector(`#nlist [data-id="${CSS.escape(id)}"]`);
+    let node = find();
+    for (const name of ["new", "later", "all"]) {
+      if (node) break;
+      nSetView(name); nRender(); node = find();
+    }
+    clearParam("story");
+    if (!node) return;
+    node.scrollIntoView();
+    const btn = node.querySelector(".story-actions > :first-child");
+    if (btn && btn.tagName === "BUTTON") btn.click();
+  }
+  function clearParam(name) {
+    const u = new URL(location.href);
+    u.searchParams.delete(name);
+    history.replaceState(null, "", u.pathname + u.search + u.hash);
+  }
+  (async () => {
+    try {
+      const status = await fetch(`games-status.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+      if (status && status.configured === false) {
+        showUnlock("News isn't set up yet: the NEWS_PASSWORD secret hasn't been added to the repository.");
+        $("unlock-form").hidden = true;
+        return;
+      }
+      const failed = (status?.sources || []).filter(s => s.error).map(s => s.name);
+      if (failed.length) { $("nwarn").textContent = `Couldn't refresh: ${failed.join(", ")}`; $("nwarn").hidden = false; }
+      encrypted = await DataCache.load("games-news.enc.json");
+      const key = await NewsCore.savedKey();
+      if (key) {
+        try { return startNews(await NewsCore.decrypt(encrypted, key)); } catch (e) { /* password changed */ }
+      }
+      showUnlock();
+    } catch (e) {
+      showUnlock("Couldn't load the games news. Try again in a bit.");
+      $("unlock-form").hidden = true;
+    }
+  })();
+
+  // ---------- Videos ----------
+  const VK = { watched: "watched-v1", later: "games-later-v1" };
+  let watched = new Set(load(VK.watched, [])), vLater = load(VK.later, []), vView = "new", videos = [], videosReady = false;
+    const vIsLater = id => vLater.some(v => v.id === id);
+  function vSave() { store(VK.watched, [...watched]); store(VK.later, vLater); }
+  function vInView(name) {
+    if (name === "new") return videos.filter(v => !watched.has(v.id) && !vIsLater(v.id));
+    if (name === "later") return vLater;
+    if (name === "playing") return getPlaying().filter(v => isGames(v) && !watched.has(v.id));
+    if (name === "favs") return getFavourites().filter(isGames).reverse();   // newest first
+    return videos;
+  }
+  const vBelongs = v => vInView(vView).some(x => x.id === v.id);
+  function vSetView(name) {
+    vView = name; vClearUndo();
+    document.querySelectorAll("#p-videos .tab").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === name)));
+  }
+  function videoCard(v) {
+    const player = makePlayer(v);
+    const laterBtn = el("button", { className: "tick later" });
+    const tick = el("button", { className: "tick" });
+    const node = el("article", { className: "card" }, [
+      player,
+      el("div", { className: "meta" }, [
+        el("div", { className: "text" }, [
+          el("p", { className: "title", textContent: v.title }),
+          el("div", { className: "sub", textContent: `${v.channel} · ${ago(v.published)}` }),
+        ]),
+        el("div", { className: "actions" }, [laterBtn, tick, favButton(v, () => { if (!vBelongs(v)) vRender(); else vCounts(); }), youtubeLink(v), musicLink(v)]),
+      ]),
+    ]);
+    node.dataset.id = v.id;
+    function paint() {
+      const w = watched.has(v.id), l = vIsLater(v.id);
+      node.classList.toggle("watched", w);
+      setAction(tick, "watched", w);
+      laterBtn.classList.toggle("on", l);
+      setAction(laterBtn, "later", l);
+    }
+    function afterChange() { vSave(); if (vBelongs(v)) { paint(); vCounts(); } else vRender(); }
+    laterBtn.addEventListener("click", () => {
+      if (vIsLater(v.id)) vLater = vLater.filter(x => x.id !== v.id);
+      else { vLater.push(v); watched.delete(v.id); }
+      afterChange();
+    });
+    tick.addEventListener("click", () => {
+      if (watched.has(v.id)) watched.delete(v.id);
+      else { watched.add(v.id); vLater = vLater.filter(x => x.id !== v.id); clearProgress(v.id); }
+      afterChange();
+    });
+    paint();
+    return node;
+  }
+  function vCounts() {
+    for (const name of ["new", "playing", "later", "favs", "all"]) $(`vcount-${name}`).textContent = vInView(name).length;
+    vUpdateBulk();
+  }
+  function vRender() {
+    const shown = vInView(vView);
+    vCounts();
+    if (!shown.length) {
+      const [title, text] = { new: ["All caught up.", "That's every games video for now."], playing: ["Nothing in progress.", "Videos you've started but not finished show up here."],
+        later: ["Nothing saved.", "Tap “Watch later” on a video to keep it here."], favs: ["No favourites yet.", "Tap “☆ Favourite” on any video to keep it here for good."],
+        all: ["Nothing here yet.", "Check back after the next update."] }[vView];
+      $("vlist").replaceChildren(el("div", { className: "empty" }, [el("strong", { textContent: title }), document.createTextNode(text)]));
+      return;
+    }
+    $("vlist").replaceChildren(...shown.map(videoCard));
+  }
+  let vUndo = null, vUndoTimer = null;
+  function vClearUndo() { vUndo = null; clearTimeout(vUndoTimer); }
+  function vUpdateBulk() {
+    if (vUndo) { $("vbulk").hidden = false; $("vmark-all").textContent = `Undo — marked ${vUndo.length} as watched`; return; }
+    const n = vView === "new" ? vInView("new").length : 0;
+    $("vbulk").hidden = !n;
+    $("vmark-all").textContent = n === 1 ? "Mark as watched" : `Mark all ${n} as watched`;
+  }
+  $("vmark-all").addEventListener("click", () => {
+    if (vUndo) { vUndo.forEach(id => watched.delete(id)); vClearUndo(); }
+    else {
+      vUndo = vInView("new").map(x => x.id);
+      vUndo.forEach(id => watched.add(id));   // Playing hides watched videos, so Undo stays lossless
+      vUndoTimer = setTimeout(() => { vUndo = null; vUpdateBulk(); }, 8000);
+    }
+    vSave();
+    vRender();
+  });
+  document.querySelectorAll("#p-videos .tab").forEach(b => b.addEventListener("click", () => { vSetView(b.dataset.view); vRender(); }));
+
+  // A video links here as games.html?v=<id>: find it and start it. The address keeps ?v= until found.
+  function openVideo() {
+    const id = params.get("v");
+    if (!id) return;
+    const find = () => document.querySelector(`#vlist [data-id="${CSS.escape(id)}"]`);
+    let node = find();
+    for (const name of ["later", "new", "playing", "favs", "all"]) {
+      if (node) break;
+      vSetView(name); vRender(); node = find();
+    }
+    clearParam("v");
+    if (!node) return;
+    node.scrollIntoView({ block: "center" });
+    const play = node.querySelector(".player > button");
+    if (play) play.click();
+  }
+  // Videos saved from these channels before they moved here from Watch (Dec 2026) sit in Watch's lists:
+  // bring them over. Safe to run every time (it only moves what's still there).
+  function adoptSaved(list) {
+    const chans = new Set(list.map(v => v.channel));
+    const watchLater = load("later-v1", []);
+    const moving = watchLater.filter(v => v && chans.has(v.channel));
+    if (moving.length) {
+      store("later-v1", watchLater.filter(v => !moving.includes(v)));
+      const have = new Set(vLater.map(v => v.id));
+      vLater = vLater.concat(moving.filter(v => !have.has(v.id)).map(v => ({ ...v, section: "games" })));
+      vSave();
+    }
+    const favs = load("favourites-v1", []);
+    if (favs.some(v => v && !v.section && chans.has(v.channel))) store("favourites-v1", favs.map(v => (v && !v.section && chans.has(v.channel) ? { ...v, section: "games" } : v)));
+    const prog = load("progress-v1", {});
+    let tagged = false;
+    for (const p of Object.values(prog)) if (p && p[2] && !p[2].s && chans.has(p[2].c)) { p[2].s = "games"; tagged = true; }
+    if (tagged) store("progress-v1", prog);
+  }
+  DataCache.load("games-videos.json")
+    .then(data => {
+      videos = data.videos || [];
+      adoptSaved(videos);
+      $("updated").textContent = data.updated ? `Updated ${ago(data.updated)}` : "";
+      if (data.errors && data.errors.length) { $("vwarn").textContent = `Couldn't refresh: ${data.errors.join(", ")}`; $("vwarn").hidden = false; }
+      if (watched.size > 5000) { watched = new Set([...watched].slice(-5000)); vSave(); }
+      vRender();
+      openVideo();
+      videosReady = true;
+    })
+    .catch(() => {
+      $("vlist").replaceChildren(el("div", { className: "empty" }, [el("strong", { textContent: "Couldn't load videos." }), document.createTextNode("Try again in a bit.")]));
+    });
+
+  // ---------- Coming back to the page ----------
+  // Back button, another tab, or another device syncing can show a copy from memory: re-read what's saved.
+  // An open article or a playing video is left alone, so only the counts move.
+  function refreshFromStorage() {
+    ns.read = new Set(load(NK.read, [])); ns.later = load(NK.later, []);
+    watched = new Set(load(VK.watched, [])); vLater = load(VK.later, []);
+    if (newsReady) { if (document.querySelector("#nlist .reader")) nCounts(); else nRender(); }
+    if (videosReady) { if (document.querySelector(".player iframe, .pseudo-fs")) vCounts(); else vRender(); }
+  }
+  let refreshTimer;
+  const refreshSoon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshFromStorage, 150); };
+  window.addEventListener("pageshow", e => { if (e.persisted) refreshSoon(); });
+  window.onStateSynced = refreshSoon;   // another device changed something: redraw instead of reloading
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });
+  window.addEventListener("storage", e => { if ([NK.read, NK.later, VK.watched, VK.later, "progress-v1", "favourites-v1"].includes(e.key)) refreshSoon(); });
+</script>
+<script src="updater.js"></script>
+</body>
+</html>

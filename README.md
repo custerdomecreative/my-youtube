@@ -1,22 +1,24 @@
 # The Margin
 
 A private, newspaper-style app for my own reading and watching: a **Today** front
-page, a **Commonplace Book** of highlights, **News**, **Podcasts & Newsletters** and **Watch**.
+page, a **Commonplace Book** of highlights, **News**, **Podcasts & Newsletters**, a **Games** desk and **Watch**.
 No algorithm, no recommendations, nothing endless. It's a static site (`site/`)
 published with GitHub Pages, and it opens on Today.
 
 | Section | Page | What it is |
 | --- | --- | --- |
-| Today | `index.html` | The front page: a highlight to start the day, From your library, Now reading, today's paper, podcasts and newsletters, your watch list. Built on this device from the other sections' data. |
+| Today | `index.html` | The front page: a highlight to start the day, From your library, Now reading, Now playing, today's paper, podcasts and newsletters, your watch list. Built on this device from the other sections' data. |
 | Commonplace Book | `commonplace.html` | Highlights and review (private, see below). On the phone tab bar it's "Book". |
 | Writing | `writing.html` | Fiction: stories with drafts that save as you type, story notes (characters, places, world), editor's notes from Claude (it comments, never writes your prose), saved versions, an Ideas inbox (typed, a Commonplace highlight's **Story idea** button, or text shared to Save quote starting "Story idea") and Progress (words and writing days per week up to the end-of-March review). Private, synced to `writing/` in the state repository. On the phone tab bar it's "Write". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
-| Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
-| Watch | `watch.html` | The watch list, with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. |
+| Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app), Triple Click (opens in Apple Podcasts) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
+| Games | `games.html` | Three tabs: **Playing** (the games on the Backloggd "Playing" shelf, each with its play journal), **News** (games feeds) and **Videos** (the games channels). |
+| Watch | `watch.html` | The watch list (everything but the games channels), with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. |
 
 Old links still work: `channels.html` goes to the Channels tab and `today.html` goes to Today.
 The AI desk was removed in December 2026 (its channels, AI Explained and Dwarkesh Patel, are in
 Watch now, and its AI news is gone); `ai.html` and the old `?s=ai` links open Watch or Today instead.
+The Games desk took its place in the tab bar.
 
 ## How it works
 
@@ -63,7 +65,8 @@ page where the site allows it (not NYT).
 - **Podcasts:** episodes from each show's RSS feed (`"kind": "podcast"`), newest first,
   with a show filter. **Listen in the NYT app** opens the show's page on nytimes.com
   (the source's `"open"` address), which the NYT app opens on the phone, and marks the
-  episode played. Played ticks are the synced read ticks.
+  episode played. A show with `"app"` names another app on the button: Triple Click
+  opens in Apple Podcasts. Played ticks are the synced read ticks.
 - **Newsletters:** 3-2-1 has no feed, so `"kind": "archive"` reads the issue links off
   its archive page (`"pattern"` matches them and gives the date) and each issue's text
   is shown in the reader, with Read later (synced) like News. A newsletter with an
@@ -72,6 +75,43 @@ page where the site allows it (not NYT).
 `"max_items"` and `"max_age_days"` on a source replace the news limits (25 stories,
 48 hours). The front page shows the newest unplayed episode of each show and an
 unread issue from the last week.
+
+## Games desk
+
+`games.html` has three tabs:
+
+- **Playing**: `scripts/fetch_backloggd.py` reads the public "Playing" shelf on
+  Backloggd (`backloggd.com/u/custerdome/games/added/type:playing/`) at each update and
+  writes `site/playing.json`. If Backloggd can't be read, the last good list is kept
+  (`.cache/playing.json`) and the page says so. Each game shows its **play journal**:
+  notes typed on the page, or spoken into a **Game note** Shortcut (below). Games
+  that leave the shelf keep their notes under "Earlier games". Today shows the same
+  games under **Now playing**, with the latest note.
+- **News**: `games-feeds.json` (VGC, This Week in Videogames, Game File, Nintendo Life),
+  fetched by `scripts/fetch_news.py games` into `games-news.enc.json` with the same
+  `NEWS_PASSWORD`. VGC is still in News and Today's paper as before.
+- **Videos**: `games-channels.json`, fetched by `scripts/fetch_feeds.py games` into
+  `games-videos.json` (each video tagged `"section": "games"`). They're browsable in
+  Watch's Channels tab too (`"catalog": true`).
+
+Read and watched ticks are shared with News and Watch; Read Later and Watch Later
+are the Games ones (`games-news-later-v1`, `games-later-v1`), synced like the rest.
+Videos from these channels saved in Watch before the move are brought over the
+first time the Games desk opens.
+
+### The play journal (`site/gm-data.js`)
+
+Stored in `games/journal.json` in the private state repository, merged per note
+between devices. A **Game note** Shortcut is a copy of the Voice note Shortcut
+(see Commonplace below) with the folder changed to `games/inbox/` and the message
+`Game note`:
+`https://api.github.com/repos/custerdomecreative/my-youtube-state/contents/games/inbox/`
++ *Formatted Date* + `.txt`. On the next sync each note is filed on the game it's
+about: the only game being played; else the one it names; else Claude's pick; else
+it waits under **Which game?** for a tap. Claude (Haiku, with the same Anthropic key
+as the Commonplace Book) tidies spoken notes into a short note in your voice, and
+what you said is kept under "As spoken". Each inbox file is deleted once it's
+safely in `journal.json`.
 
 ## Update now button
 
