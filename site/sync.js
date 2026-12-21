@@ -11,11 +11,11 @@
   const TOKEN_KEY = "gh-token-v1";
   const META_KEY = "sync-meta-v1";
   // localStorage key -> kind. Sets hold ids; lists hold saved items.
-  const TRACKED = { "watched-v1": "watched", "news-read-v1": "read", "later-v1": "videoLater", "news-later-v1": "newsLater", "favourites-v1": "favourites",
+  const TRACKED = { "watched-v1": "watched", "finished-v1": "finished", "news-read-v1": "read", "later-v1": "videoLater", "news-later-v1": "newsLater", "favourites-v1": "favourites",
                     "ai-later-v1": "aiVideoLater", "ai-news-later-v1": "aiNewsLater",
                     "games-later-v1": "gamesVideoLater", "games-news-later-v1": "gamesNewsLater",
                     "listen-later-v1": "listenLater" };
-  const SETS = ["watched", "read"], LISTS = ["videoLater", "newsLater", "favourites", "aiVideoLater", "aiNewsLater", "gamesVideoLater", "gamesNewsLater", "listenLater"];
+  const SETS = ["watched", "finished", "read"], LISTS = ["videoLater", "newsLater", "favourites", "aiVideoLater", "aiNewsLater", "gamesVideoLater", "gamesNewsLater", "listenLater"];
   const KIND_KEY = Object.fromEntries(Object.entries(TRACKED).map(([k, v]) => [v, k]));
   const TOMBSTONE_DAYS = 30;
 
@@ -133,6 +133,42 @@
     return keys.length === Object.keys(y).length && keys.every(id => JSON.stringify(x[id]) === JSON.stringify(y[id]));
   });
 
+  // Videos watched to the end on YouTube itself (phone, TV, website), from youtube/history.json, which a
+  // weekly job on the Mac writes: { updated, items: { id: watchedAt }, progress: { id: percent } }.
+  // Each is ticked off here unless something was done to it since: an untick, or saving it for later, wins.
+  // Entries near the age at which unticks are forgotten are skipped, or an old untick could come undone.
+  const YT_PATH = "youtube/history.json", YT_KEY = "yt-history-v1", YT_DAYS = 28;
+  function applyYouTube(m, items) {
+    const cutoff = Date.now() - YT_DAYS * 86400000, laters = ["videoLater", "gamesVideoLater"];
+    for (const [id, t] of Object.entries(items || {})) {
+      if (!(t > cutoff)) continue;
+      const tick = m.watched[id] || 0;
+      if (tick > 0 || -tick >= t) continue;
+      if (laters.some(k => m[k][id] && m[k][id].item && m[k][id].t >= t)) continue;
+      m.watched[id] = t;
+      for (const k of laters) if (m[k][id] && m[k][id].item) m[k][id] = { t, item: null };
+      const p = m.progress && m.progress[id];
+      if (p && p.v && p.t < t) m.progress[id] = { t, v: null };
+    }
+  }
+  // Asked for at most every 30 minutes. It's an extra: if it can't be read, syncing carries on without it.
+  let ytChecked = 0;
+  async function youTubeItems() {
+    const kept = read(YT_KEY, null);
+    if (Date.now() - ytChecked < 30 * 60000) return kept && kept.items;
+    try {
+      const res = await gh(kept && kept.etag ? { headers: { "If-None-Match": kept.etag } } : {}, YT_PATH);
+      if (res.ok) {
+        const items = JSON.parse(fromB64((await res.json()).content)).items || {};
+        ytChecked = Date.now();
+        write(YT_KEY, { etag: res.headers.get("ETag"), items });
+        return items;
+      }
+      if (res.status === 304 || res.status === 404) ytChecked = Date.now();
+    } catch (e) {}
+    return kept && kept.items;
+  }
+
   // Write the merged state back into the keys the pages read. True if anything changed.
   function apply() {
     let changed = false;
@@ -159,7 +195,7 @@
 
   // --- GitHub contents API ---
   const token = () => { try { return rawGet.call(localStorage, TOKEN_KEY); } catch (e) { return null; } };
-  const gh = (opts = {}) => fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${STATE_PATH}`, {
+  const gh = (opts = {}, path = STATE_PATH) => fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${path}`, {
     cache: "no-store", ...opts,
     headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
   });
@@ -201,7 +237,9 @@
       } else if (res.status === 401 || res.status === 403 || res.status === 404) throw new Error("setup");
       else throw new Error("http");
 
+      const fromYouTube = await youTubeItems();
       meta = prune(merge(meta, remote));
+      applyYouTube(meta, fromYouTube);
       write(META_KEY, meta);
       const changed = apply();
       if (!same(meta, remote)) {

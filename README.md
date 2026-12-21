@@ -136,6 +136,17 @@ devices by storing them in `state.json` in the private repository
 recent change to each item wins. It uses the same device-only token as the
 Update button, which also needs "Contents: Read and write" on that repository.
 
+### YouTube watch history
+
+A weekly job on the Mac keeps the app and YouTube's own watch history in step:
+
+- **App to YouTube:** playing a video here to 90% (or the end) ticks it and records it under
+  `finished` in `state.json`. The job marks those as watched on YouTube. Ticking a video yourself,
+  or "Mark all", doesn't count as finishing, so it's never sent.
+- **YouTube to app:** the job writes videos watched to 90% on YouTube to `youtube/history.json` in
+  the state repository, only for videos the app knows about. `site/sync.js` ticks them off, unless
+  you've unticked or saved them for later since.
+
 ## Reload and Block
 
 - **⟳ Reload app** reloads the page from GitHub, skipping cached copies. Each
