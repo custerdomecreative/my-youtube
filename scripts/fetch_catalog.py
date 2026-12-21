@@ -1,5 +1,4 @@
 """Build the full video catalogue for each channel in channels.json
-(plus AI channels marked "catalog": true in ai-channels.json).
 
 Uses the YouTube Data API (YOUTUBE_API_KEY secret) to list every long-form
 upload, with its duration and view count. Writes:
@@ -144,11 +143,6 @@ def main() -> int:
         return 0
     CACHE.mkdir(parents=True, exist_ok=True)
     channels = json.loads(CHANNELS_FILE.read_text())
-    # AI channels marked "catalog": true are browsable here too (tagged "ai",
-    # so their Watch Later / Playing / Favourites stay in the AI section).
-    ai_file = ROOT / "ai-channels.json"
-    if ai_file.exists():
-        channels += [{**c, "section": "ai"} for c in json.loads(ai_file.read_text()) if c.get("catalog")]
     index, failures = [], 0
     for channel in channels:
         if not channel.get("id"):

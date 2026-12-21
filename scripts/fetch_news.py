@@ -7,9 +7,8 @@ result with the NEWS_PASSWORD secret before it is published:
   site/news.enc.json  encrypted stories (unreadable without the password)
   site/status.json    per-source counts and errors only, no story content
 
-`python scripts/fetch_news.py ai` does the same for the AI section, using
-ai-feeds.json and writing site/ai-news.enc.json and site/ai-status.json, and
-`python scripts/fetch_news.py listen` for Podcasts & Newsletters (listen-feeds.json).
+`python scripts/fetch_news.py listen` does the same for Podcasts & Newsletters,
+using listen-feeds.json and writing site/listen-news.enc.json.
 
 A source can also set:
   "kind": "podcast"   episodes from a podcast feed: duration, and "open" (the show's
