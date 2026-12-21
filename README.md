@@ -129,6 +129,8 @@ has already started). It needs a GitHub
 fine-grained token with access to this repository only and the permission
 "Actions: Read and write". The token is pasted in once per device and kept in
 that browser's storage; it is never committed or published.
+If GitHub refuses the saved token (say, the voice note Shortcut's was pasted in by
+mistake), the button shows GitHub's reason and offers to replace the token there.
 
 ## Sync between devices
 

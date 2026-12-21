@@ -131,8 +131,23 @@
     return false;
   }
 
-  // Start an update run. `auto` runs stay silent on problems.
-  async function start(auto) {
+  // The saved token works but can't start updates, usually because it's a different one (say, the voice notes
+  // Shortcut's, which syncs fine). Offer to swap it. `previous` is set when a swapped-in token was refused too.
+  function replaceToken(reason, previous) {
+    if (previous) set(KEYS.token, previous);   // the old one may still be what keeps sync working
+    const entered = prompt(
+      (previous ? "GitHub won't let that token run the update either, so the old one was put back." : "The token saved on this device isn't allowed to run the update.") +
+      (reason ? `\nGitHub says: ${reason}` : "") +
+      "\n\nPaste a different one to replace it, or cancel to keep it. It needs my-youtube and my-youtube-state, " +
+      'with "Actions" and "Contents" set to "Read and write".');
+    const token = (entered || "").trim(), old = get(KEYS.token);
+    if (!token || token === old) return paint();
+    set(KEYS.token, token);
+    return start(false, old);
+  }
+
+  // Start an update run. `auto` runs stay silent on problems. `previous` is the token just replaced, if any.
+  async function start(auto, previous) {
     paint(auto ? "Fetching new videos…" : "Starting…");
     let res;
     try {
@@ -146,12 +161,19 @@
     if (res.status === 401) {
       // Only forget a token GitHub says is invalid or expired.
       set(KEYS.token, null);
+      if (previous) return replaceToken("that token is invalid or expired", previous);
       if (!auto) alert("GitHub says that token is invalid or expired. Tap Update now again to enter a new one.");
       return paint();
     }
-    if (res.status === 403 || res.status === 404) {
-      if (!auto) alert("GitHub accepted the token but it can't run the update. Check it has access to my-youtube with \"Actions: Read and write\".");
-      return paint();
+    if (res.status === 403 || res.status === 404 || res.status === 429) {
+      const reason = await res.json().then(b => String(b.message || ""), () => "");
+      if (auto) return paint();
+      // GitHub also answers 403 when it's asked too often: the token is fine, so leave it alone.
+      if (res.status === 429 || /rate limit/i.test(reason)) {
+        alert("GitHub is limiting requests for now. This isn't a problem with the token; try again in a while.");
+        return paint();
+      }
+      return replaceToken(reason, previous);
     }
     if (!res.ok) {
       if (!auto) { paint("Update failed — try later"); setTimeout(() => paint(), 8000); } else paint();
