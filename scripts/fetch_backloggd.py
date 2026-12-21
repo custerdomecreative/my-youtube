@@ -80,8 +80,11 @@ def main() -> int:
     try:
         page = fetch()
         games = parse(page)
-        if not games and "game-cover" in page:
-            raise RuntimeError("the page's layout has changed")
+        title = re.search(r"<title>(.*?)</title>", page, re.S)
+        print(f"Backloggd page: {len(page)} bytes, title {html.unescape(title.group(1)).strip()[:80] if title else '-'!r}, "
+              f"{page.count('game-cover')} game-cover, {page.count('game_id=')} game_id, profile link {'/u/' + USER + '/' in page}")
+        if not games and ("game-cover" in page or f"/u/{USER}/" not in page):
+            raise RuntimeError("the page wasn't the Playing shelf (layout changed, or Backloggd turned the request away)")
         out["games"] = games
         CACHE.parent.mkdir(parents=True, exist_ok=True)
         CACHE.write_text(json.dumps(out))
