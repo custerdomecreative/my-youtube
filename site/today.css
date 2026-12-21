@@ -15,7 +15,7 @@
 .cell.lead { grid-area: lead; padding: 0 32px; }
 .cell.news { grid-area: news; padding-left: 28px; border-left: 1px solid var(--line); }
 .cell.lib { grid-area: lib; padding-right: 28px; border-right: 1px solid var(--line); }
-#playing .block, .block + .block { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
+#lib:not(:empty) + #playing .block, .block + .block { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
 
 /* labels */
 .kicker { margin: 0 0 10px; font: 700 12px/1.3 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
