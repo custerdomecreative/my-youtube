@@ -1,0 +1,6 @@
+[
+  { "name": "VGC", "url": "https://www.videogameschronicle.com/feed/", "fulltext": true },
+  { "name": "This Week in Videogames", "url": "https://www.thisweekinvideogames.com/feed/", "fulltext": true, "max_age_days": 7 },
+  { "name": "Game File", "url": "https://www.gamefile.news/feed", "fulltext": true, "max_age_days": 7 },
+  { "name": "Nintendo Life", "url": "https://www.nintendolife.com/feeds/latest", "fulltext": true }
+]

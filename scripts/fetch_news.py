@@ -8,11 +8,14 @@ result with the NEWS_PASSWORD secret before it is published:
   site/status.json    per-source counts and errors only, no story content
 
 `python scripts/fetch_news.py listen` does the same for Podcasts & Newsletters,
-using listen-feeds.json and writing site/listen-news.enc.json.
+using listen-feeds.json and writing site/listen-news.enc.json, and
+`python scripts/fetch_news.py games` for the Games desk (games-feeds.json,
+site/games-news.enc.json and site/games-status.json).
 
 A source can also set:
   "kind": "podcast"   episodes from a podcast feed: duration, and "open" (the show's
-                      page, which opens in the publisher's app) as the link
+                      page, which opens in the publisher's app) as the link; "app" names
+                      that app on the Listen button (default "the NYT app")
   "kind": "archive"   a newsletter with no feed: "url" is its archive page and
                       "pattern" a regex for issue links, with (month)-(day)-(year) groups
   "max_items", "max_age_days"   instead of MAX_PER_SOURCE / MAX_AGE_HOURS
@@ -335,6 +338,7 @@ def collect_podcast(source: dict, cutoff: datetime) -> tuple[list, dict]:
             "kind": "podcast",
             "title": strip_tags(entry.get("title", ""), 300),
             "link": source.get("open") or entry.get("link", ""),
+            "app": source.get("app", "the NYT app"),
             "audio": audio,
             "duration": duration_seconds(entry.get("itunes_duration")),
             "published": when.isoformat() if when else "",

@@ -53,9 +53,11 @@ document.addEventListener("keydown", e => {
 });
 
 
-// Every video belongs to the Watch list. (Until Dec 2026 the AI channels' videos carried section "ai" and
-// lived on a separate AI desk; saved ones from then still carry it and now show here like the rest.)
-const isWatch = () => true;
+// Videos from the games channels carry section "games" and live on the Games desk (games.html); the Watch
+// list's Playing and Favourites tabs show the rest. (Until Dec 2026 the AI channels' videos carried section
+// "ai" and lived on an AI desk; saved ones from then still carry it and show in Watch like the rest.)
+const isGames = v => v.section === "games";
+const isWatch = v => !isGames(v);
 
 // --- Resume where you left off, and the Playing tab ---
 // Positions are saved as { videoId: [seconds, duration, details, savedAt] }

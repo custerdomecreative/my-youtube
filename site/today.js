@@ -223,6 +223,21 @@
     box.append(el("a", { class: "link-strong", href: "news.html", text: `Today's paper — ${paper.length} ${paper.length === 1 ? "story" : "stories"} →` }));
   }
 
+  // ---------- Now playing (Backloggd's Playing shelf) and the play journal ----------
+  function renderPlaying() {
+    const box = $("playing");
+    if (!window.GM) return;
+    const games = GM.playing();
+    box.replaceChildren(...(games.length ? [el("div", { class: "block" }, kicker("Now playing"),
+      ...games.map(g => {
+        const note = GM.latest(g.slug);
+        return el("div", { class: "reading" },
+          el("a", { href: "games.html#playing", "aria-hidden": "true", tabindex: "-1" }, coverEl({ title: g.title, cover: g.cover })),
+          el("div", {}, el("a", { class: "t", href: "games.html#playing", text: g.title }),
+            el("div", { class: "by", text: note ? `“${(note.text || note.raw).slice(0, 140)}${(note.text || note.raw).length > 140 ? "…" : ""}”` : "No notes yet" })));
+      }))] : []));
+  }
+
   // ---------- Podcasts & Newsletters ----------
   // The newest episode of each show and the newest newsletter issue from the last week, if not played or read yet.
   let listenData = null;
@@ -242,7 +257,7 @@
       el("div", { class: "ai-items" }, picks.map(s => s.kind === "podcast"
         ? el("article", {}, kicker(`Listen · ${s.source}`, "small"),
             el("a", { class: "h", href: s.link, target: "_blank", rel: "noopener", "data-played": s.id, text: s.title }),
-            el("div", { class: "src", text: [ago(s.published), s.duration ? duration(s.duration) : ""].filter(Boolean).join(" · ") + " · NYT app ↗" }))
+            el("div", { class: "src", text: [ago(s.published), s.duration ? duration(s.duration) : ""].filter(Boolean).join(" · ") + ` · ${(s.app || "the NYT app").replace(/^the /, "")} ↗` }))
         : el("article", {}, kicker(`Read · ${s.source}`, "small"),
             el("a", { class: "h", href: s.text ? `listen.html?story=${encodeURIComponent(s.id)}` : s.link, ...storyAttrs(s), text: s.title }),
             minutesToRead(s) ? el("div", { class: "src", text: `${minutesToRead(s)} min read` }) : null))),
@@ -276,7 +291,7 @@
   }
 
   // ---------- go ----------
-  function renderAll() { renderCommonplace(); renderNews(); renderListen(); renderWatch(); }
+  function renderAll() { renderCommonplace(); renderNews(); renderPlaying(); renderListen(); renderWatch(); }
   renderAll();
 
   CP.onChange(() => { clearTimeout(renderAll.t); renderAll.t = setTimeout(renderCommonplace, 200); });
@@ -285,6 +300,7 @@
 
   loadStories("").then(d => { newsData = d; renderNews(); });
   loadStories("listen-").then(d => { listenData = d; renderListen(); });
+  if (window.GM) { GM.onChange(renderPlaying); GM.loadPlaying().then(renderPlaying); GM.sync(); }
   DataCache.load("videos.json")
     .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
 

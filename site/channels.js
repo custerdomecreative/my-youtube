@@ -14,7 +14,8 @@
 
   // Re-read shared state each time, in case the Watch list changed it.
   const getWatched = () => new Set(load(KEYS.watched, []));
-  const laterKey = () => KEYS.later;
+  // Games desk videos (from the games channels shown here) use the Games Watch Later list.
+  const laterKey = v => (v && v.section === "games") ? "games-later-v1" : KEYS.later;
   const getLater = v => load(laterKey(v), []);
 
   function when(iso) {

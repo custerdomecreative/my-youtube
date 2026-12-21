@@ -1,4 +1,5 @@
 """Build the full video catalogue for each channel in channels.json
+(plus Games desk channels marked "catalog": true in games-channels.json).
 
 Uses the YouTube Data API (YOUTUBE_API_KEY secret) to list every long-form
 upload, with its duration and view count. Writes:
@@ -143,6 +144,11 @@ def main() -> int:
         return 0
     CACHE.mkdir(parents=True, exist_ok=True)
     channels = json.loads(CHANNELS_FILE.read_text())
+    # Games desk channels marked "catalog": true are browsable here too (tagged "games",
+    # so their Watch Later / Playing / Favourites stay on the Games desk).
+    games_file = ROOT / "games-channels.json"
+    if games_file.exists():
+        channels += [{**c, "section": "games"} for c in json.loads(games_file.read_text()) if c.get("catalog")]
     index, failures = [], 0
     for channel in channels:
         if not channel.get("id"):

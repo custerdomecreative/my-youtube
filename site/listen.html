@@ -54,7 +54,7 @@
 <script>
   // Podcasts & Newsletters. Built by `fetch_news.py listen` from listen-feeds.json, encrypted with the news password.
   //  - Podcasts: new episodes of each show. "Listen in the NYT app" opens the show's page on nytimes.com, which
-  //    the NYT app takes over on the phone; it also marks the episode played. Played ticks are the synced read ticks.
+  //    the NYT app takes over on the phone (a show's "app" in listen-feeds.json names another app, e.g. Apple Podcasts); it also marks the episode played. Played ticks are the synced read ticks.
   //  - Newsletters: each issue readable here, with Read later (listen-later-v1, synced) like News.
   // Everything here is stored on this device only.
   const { load, store, el, ago } = NewsCore;
@@ -80,7 +80,7 @@
   const newsletters = () => items.filter(x => x.kind !== "podcast");
 
   function episodeCard(s) {
-    const listen = el("a", { className: "tick", textContent: "Listen in the NYT app ↗", href: s.link, target: "_blank", rel: "noopener" });
+    const listen = el("a", { className: "tick", textContent: `Listen in ${s.app || "the NYT app"} ↗`, href: s.link, target: "_blank", rel: "noopener" });
     const played = el("button", { className: "tick" });
     const node = el("article", { className: "card story" }, [
       el("div", { className: "story-top" }, [el("div", { className: "text" }, [
