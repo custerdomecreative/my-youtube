@@ -50,7 +50,7 @@
     <div class="updated" id="updated"></div>
   </header>
   <nav class="switch sub" id="desk" aria-label="The Games desk">
-    <a href="games.html#playing" data-tab="playing" aria-current="page">Playing</a><a href="games.html#news" data-tab="news">News</a><a href="games.html#videos" data-tab="videos">Videos</a>
+    <a href="games.html#playing" data-tab="playing" aria-current="page">Playing</a><a href="games.html#news" data-tab="news">News</a><a href="games.html#videos" data-tab="videos">Videos</a><a href="games.html#podcasts" data-tab="podcasts">Podcasts</a>
   </nav>
 
   <!-- Playing: what's on the Backloggd "Playing" shelf, and the play journal -->
@@ -83,6 +83,12 @@
     </div>
   </section>
 
+  <!-- Podcasts: games podcasts (gamepods-feeds.json), decrypted with the saved news password -->
+  <section id="p-podcasts" hidden>
+    <div class="warn" id="kwarn" hidden></div>
+    <main class="list" id="klist"><p class="loading">Loading…</p></main>
+  </section>
+
   <!-- Videos: the games channels -->
   <section id="p-videos" hidden>
     <div class="toolbar">
@@ -112,8 +118,8 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
 
-  // ---------- Tabs: Playing / News / Videos ----------
-  const TABS = ["playing", "news", "videos"];
+  // ---------- Tabs: Playing / News / Videos / Podcasts ----------
+  const TABS = ["playing", "news", "videos", "podcasts"];
   let tab = "playing";
   function showTab(name) {
     tab = name;
@@ -350,6 +356,51 @@
     }
   })();
 
+  // ---------- Podcasts ----------
+  // New episodes of the games podcasts. "Listen in Podcasts" opens the show in Apple Podcasts and marks the
+  // episode played (played ticks are the synced read ticks, as in Podcasts & Newsletters).
+  let episodes = null;
+  const podDur = secs => { const m = Math.round(secs / 60); return m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}` : `${Math.max(m, 1)} min`; };
+  function episodeCard(s) {
+    const listen = el("a", { className: "tick", textContent: `Listen in ${s.app || "Podcasts"} ↗`, href: s.link, target: "_blank", rel: "noopener" });
+    const played = el("button", { className: "tick" });
+    const node = el("article", { className: "card story" }, [
+      el("div", { className: "story-top" }, [el("div", { className: "text" }, [
+        el("div", { className: "sub", textContent: [s.source, ago(s.published), s.duration ? podDur(s.duration) : ""].filter(Boolean).join(" · ") }),
+        el("p", { className: "title", textContent: s.title }),
+        el("p", { className: "summary", textContent: s.summary }),
+      ])]),
+      el("div", { className: "story-actions" }, [listen, played]),
+    ]);
+    const paint = () => { const r = ns.read.has(s.id); node.classList.toggle("watched", r); played.textContent = r ? "Played ✓" : "Mark played"; };
+    const set = value => { if (value) ns.read.add(s.id); else ns.read.delete(s.id); ns.save(); paint(); };
+    listen.addEventListener("click", () => set(true));
+    played.addEventListener("click", () => set(!ns.read.has(s.id)));
+    paint();
+    return node;
+  }
+  function renderPods() {
+    if (!episodes) return;
+    $("klist").replaceChildren(...(episodes.length ? episodes.map(episodeCard)
+      : [el("div", { className: "empty" }, [el("strong", { textContent: "No new episodes." }), document.createTextNode("Check back after the next update.")])]));
+  }
+  (async () => {
+    try {
+      const status = await fetch(`gamepods-status.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+      const failed = (status?.sources || []).filter(s => s.error).map(s => s.name);
+      if (failed.length) { $("kwarn").textContent = `Couldn't refresh: ${failed.join(", ")}`; $("kwarn").hidden = false; }
+      const enc = await DataCache.load("gamepods-news.enc.json");
+      const key = await NewsCore.savedKey();
+      if (!key) throw new Error("locked");
+      const data = await NewsCore.decrypt(enc, key);
+      episodes = (data.stories || []).slice().sort((a, b) => (a.published < b.published ? 1 : -1));
+      renderPods();
+    } catch (e) {
+      $("klist").replaceChildren(el("div", { className: "empty" }, [el("strong", { textContent: e.message === "locked" ? "Locked." : "Not here yet." }),
+        document.createTextNode(e.message === "locked" ? "Unlock the News tab with your news password, then come back." : "Episodes arrive with the next update.")]));
+    }
+  })();
+
   // ---------- Videos ----------
   const VK = { watched: "watched-v1", later: "games-later-v1" };
   let watched = new Set(load(VK.watched, [])), vLater = load(VK.later, []), vView = "new", videos = [], videosReady = false;
@@ -496,6 +547,7 @@
     ns.read = new Set(load(NK.read, [])); ns.later = load(NK.later, []);
     watched = new Set(load(VK.watched, [])); vLater = load(VK.later, []);
     if (newsReady) { if (document.querySelector("#nlist .reader")) nCounts(); else nRender(); }
+    renderPods();
     if (videosReady) { if (document.querySelector(".player iframe, .pseudo-fs")) vCounts(); else vRender(); }
   }
   let refreshTimer;
