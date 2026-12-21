@@ -13,7 +13,7 @@ published with GitHub Pages, and it opens on Today.
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
 | Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
 | Games | `games.html` | Four tabs: **Playing** (the games on the Backloggd "Playing" shelf, each with its play journal), **News** (games feeds), **Videos** (the games channels) and **Podcasts** (games podcasts). |
-| Watch | `watch.html` | The watch list (everything but the games channels), with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. |
+| Watch | `watch.html` | The watch list (everything but the games channels), with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. **Queue** plays videos one after another: tap *Add to queue* on any video (Watch, Channels, Lectures or the Games desk), play one, and the next starts in the same player when it ends. An *Up next* list sits under the playing video. One queue, synced between devices; works for videos played in the app, not on YouTube itself. |
 
 Old links still work: `channels.html` goes to the Channels tab and `today.html` goes to Today.
 The AI desk was removed in December 2026 (its channels, AI Explained and Dwarkesh Patel, are in

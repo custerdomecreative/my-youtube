@@ -33,7 +33,7 @@
           el("p", { className: "title", textContent: shortTitle(v.title) }),
           el("div", { className: "sub", textContent: [`Lecture ${v.n}`, duration(v.secs)].filter(Boolean).join(" · ") }),
         ]),
-        el("div", { className: "actions" }, [laterBtn, tick, favButton(v), youtubeLink(v)]),
+        el("div", { className: "actions" }, [laterBtn, tick, queueButton(v), favButton(v), youtubeLink(v)]),
       ]),
     ]);
     function paint() {

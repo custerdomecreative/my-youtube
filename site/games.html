@@ -96,6 +96,7 @@
         <button class="tab" data-view="new" aria-pressed="true">New<span class="count" id="vcount-new"></span></button>
         <button class="tab" data-view="playing" aria-pressed="false">Playing<span class="count" id="vcount-playing"></span></button>
         <button class="tab" data-view="later" aria-pressed="false">Later<span class="count" id="vcount-later"></span></button>
+        <button class="tab" data-view="queue" aria-pressed="false">Queue<span class="count" id="vcount-queue"></span></button>
         <button class="tab" data-view="favs" aria-pressed="false">★<span class="count" id="vcount-favs"></span></button>
         <button class="tab" data-view="all" aria-pressed="false">All<span class="count" id="vcount-all"></span></button>
       </div>
@@ -409,6 +410,7 @@
   function vInView(name) {
     if (name === "new") return videos.filter(v => !watched.has(v.id) && !vIsLater(v.id));
     if (name === "later") return vLater;
+    if (name === "queue") return getQueue();   // Watch videos too: there's one queue
     if (name === "playing") return getPlaying().filter(v => isGames(v) && !watched.has(v.id));
     if (name === "favs") return getFavourites().filter(isGames).reverse();   // newest first
     return videos;
@@ -429,7 +431,7 @@
           el("p", { className: "title", textContent: v.title }),
           el("div", { className: "sub", textContent: `${v.channel} · ${ago(v.published)}` }),
         ]),
-        el("div", { className: "actions" }, [laterBtn, tick, favButton(v, () => { if (!vBelongs(v)) vRender(); else vCounts(); }), youtubeLink(v), musicLink(v)]),
+        el("div", { className: "actions" }, [laterBtn, tick, queueButton(v, () => { if (!vBelongs(v)) vRender(); else vCounts(); }), favButton(v, () => { if (!vBelongs(v)) vRender(); else vCounts(); }), youtubeLink(v), musicLink(v)]),
       ]),
     ]);
     node.dataset.id = v.id;
@@ -448,14 +450,14 @@
     });
     tick.addEventListener("click", () => {
       if (watched.has(v.id)) watched.delete(v.id);
-      else { watched.add(v.id); vLater = vLater.filter(x => x.id !== v.id); clearProgress(v.id); }
+      else { watched.add(v.id); vLater = vLater.filter(x => x.id !== v.id); clearProgress(v.id); removeFromQueue(v.id); }
       afterChange();
     });
     paint();
     return node;
   }
   function vCounts() {
-    for (const name of ["new", "playing", "later", "favs", "all"]) $(`vcount-${name}`).textContent = vInView(name).length;
+    for (const name of ["new", "playing", "later", "queue", "favs", "all"]) $(`vcount-${name}`).textContent = vInView(name).length;
     vUpdateBulk();
   }
   function vRender() {
@@ -463,7 +465,8 @@
     vCounts();
     if (!shown.length) {
       const [title, text] = { new: ["All caught up.", "That's every games video for now."], playing: ["Nothing in progress.", "Videos you've started but not finished show up here."],
-        later: ["Nothing saved.", "Tap “Watch later” on a video to keep it here."], favs: ["No favourites yet.", "Tap “☆ Favourite” on any video to keep it here for good."],
+        later: ["Nothing saved.", "Tap “Watch later” on a video to keep it here."],
+        queue: ["Nothing queued.", "Tap “Add to queue” on videos, then play the first: the rest follow on, one after another."], favs: ["No favourites yet.", "Tap “☆ Favourite” on any video to keep it here for good."],
         all: ["Nothing here yet.", "Check back after the next update."] }[vView];
       $("vlist").replaceChildren(el("div", { className: "empty" }, [el("strong", { textContent: title }), document.createTextNode(text)]));
       return;
@@ -554,6 +557,7 @@
   const refreshSoon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshFromStorage, 150); };
   window.addEventListener("pageshow", e => { if (e.persisted) refreshSoon(); });
   window.onStateSynced = refreshSoon;   // another device changed something: redraw instead of reloading
+  window.addEventListener("queuechange", () => { if (videosReady) vCounts(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });
   window.addEventListener("storage", e => { if ([NK.read, NK.later, VK.watched, VK.later, "progress-v1", "favourites-v1"].includes(e.key)) refreshSoon(); });
 </script>
