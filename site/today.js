@@ -218,7 +218,13 @@
     wrap.append(ta, el("div", { class: "row" }, save, cancel));
     return wrap;
   }
-  const hours = g => { const h = g.hoursToFinish || g.averageHours; return h ? `About ${h} hr${h === 1 ? "" : "s"} to beat` : ""; };
+  // Time to beat: Backloggd's "to finish" figure, unless it's far above what people actually play (UFO 50's 233
+  // hours is for all fifty games), then the average play time.
+  const hours = g => {
+    const f = g.hoursToFinish, a = g.averageHours;
+    const h = f && (!a || f <= 2 * a) ? f : a || f;
+    return h ? `About ${h} hr${h === 1 ? "" : "s"} to beat` : "";
+  };
   const clip = (t, n) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t);
   function renderPlaying() {
     const box = $("playing");
