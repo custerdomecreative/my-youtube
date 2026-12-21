@@ -37,7 +37,7 @@ jobs:
       - name: Fetch videos, catalogues and news (all at once)
         # The fetches write separate files, so they run side by side: an update from
         # the app's button takes about as long as the slowest one, not all of them added up.
-        # Only the main watch list must succeed. The Games desk, Backloggd, channel catalogues (need
+        # Only the main watch list must succeed. The Games desk, channel catalogues (need
         # YOUTUBE_API_KEY) and news (refreshed about every 2 hours, see NEWS_EVERY_MINUTES)
         # only warn, so they never stop the rest updating.
         env:
@@ -51,11 +51,15 @@ jobs:
           python scripts/fetch_news.py & news=$!
           python scripts/fetch_news.py games & games_news=$!
           python scripts/fetch_news.py listen & listen=$!
-          python scripts/fetch_backloggd.py & backloggd=$!
-          for job in games_videos catalog news games_news listen backloggd; do
+          for job in games_videos catalog news games_news listen; do
             wait "${!job}" || echo "::warning::$job failed; the rest still updated"
           done
           wait "$videos"
+      - name: Now playing
+        # playing.json (repo root) is the Backloggd "Playing" shelf, written once a week by a scheduled
+        # Claude task that reads it through the Backloggd connector on Aaron's Mac (Backloggd turns GitHub's
+        # servers away with a bot check, so this job doesn't fetch it itself).
+        run: cp playing.json site/playing.json
       - name: Search key
         # Restricted to this site and YouTube searches, so it's meant to be public.
         env:

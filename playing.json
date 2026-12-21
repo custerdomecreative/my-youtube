@@ -1,0 +1,22 @@
+{
+ "updated": "2026-12-21T12:00:00+00:00",
+ "user": "custerdome",
+ "profile": "https://backloggd.com/u/custerdome/",
+ "games": [
+  {
+   "id": 142213,
+   "slug": "spyro-the-dragon--1",
+   "title": "Spyro the Dragon",
+   "cover": "https://images.igdb.com/igdb/image/upload/t_cover_big/cob92j.jpg",
+   "url": "https://backloggd.com/games/spyro-the-dragon--1/"
+  },
+  {
+   "id": 110069,
+   "slug": "dragon-quest-xi-s-echoes-of-an-elusive-age-definitive-edition",
+   "title": "Dragon Quest XI S: Echoes of an Elusive Age - Definitive Edition",
+   "cover": "https://images.igdb.com/igdb/image/upload/t_cover_big/co1x9f.jpg",
+   "url": "https://backloggd.com/games/dragon-quest-xi-s-echoes-of-an-elusive-age-definitive-edition/"
+  }
+ ],
+ "error": null
+}

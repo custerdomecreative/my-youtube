@@ -80,10 +80,12 @@ unread issue from the last week.
 
 `games.html` has three tabs:
 
-- **Playing**: `scripts/fetch_backloggd.py` reads the public "Playing" shelf on
-  Backloggd (`backloggd.com/u/custerdome/games/added/type:playing/`) at each update and
-  writes `site/playing.json`. If Backloggd can't be read, the last good list is kept
-  (`.cache/playing.json`) and the page says so. Each game shows its **play journal**:
+- **Playing**: the games on the Backloggd "Playing" shelf (user `custerdome`), from
+  `playing.json` at the top of this repository, which the update job publishes as
+  `site/playing.json`. A weekly scheduled Claude task reads the shelf through the
+  Backloggd connector on Aaron's Mac and commits that file (Backloggd shows GitHub's
+  servers a bot check, so the update job can't read it). Edit the file by hand on
+  GitHub to change it sooner. Each game shows its **play journal**:
   notes typed on the page, or spoken into a **Game note** Shortcut (below). Games
   that leave the shelf keep their notes under "Earlier games". Today shows the same
   games under **Now playing**, with the latest note.
