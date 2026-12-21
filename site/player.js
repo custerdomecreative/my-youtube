@@ -95,7 +95,7 @@ function recordFinish(v) {
     const ids = get(key);
     if (!ids.includes(v.id)) put(key, [...ids, v.id]);
   }
-  for (const key of ["later-v1", "games-later-v1"]) {
+  for (const key of ["later-v1", "games-later-v1", QUEUE_KEY]) {
     const list = get(key);
     if (list.some(x => x.id === v.id)) put(key, list.filter(x => x.id !== v.id));
   }
@@ -132,11 +132,46 @@ function toggleFavourite(v) {
   else favs.push({ id: v.id, title: v.title, channel: v.channel, thumbnail: v.thumbnail, published: v.published || "", secs: v.secs || 0, ...(v.section ? { section: v.section } : {}) });
   try { localStorage.setItem(FAV_KEY, JSON.stringify(favs)); } catch (e) {}
 }
+// --- Queue: videos to play one after another, like YouTube's own queue (synced by sync.js) ---
+// Oldest-added first. Works in the players on these pages: when a video ends, the same player loads the
+// next one, and the "Up next" list under a playing video shows what's coming. A video leaves the queue
+// once it starts playing.
+const QUEUE_KEY = "queue-v1";
+function getQueue() { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); } catch (e) { return []; } }
+function setQueue(list) {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(list)); } catch (e) {}
+  queueChanged();
+}
+const inQueue = id => getQueue().some(x => x.id === id);
+const queueItem = v => ({ id: v.id, title: v.title, channel: v.channel, thumbnail: v.thumbnail, published: v.published || "", secs: v.secs || 0, ...(v.section ? { section: v.section } : {}) });
+function toggleQueue(v) {
+  const q = getQueue();
+  setQueue(q.some(x => x.id === v.id) ? q.filter(x => x.id !== v.id) : [...q, queueItem(v)]);
+}
+function removeFromQueue(id) { if (inQueue(id)) setQueue(getQueue().filter(x => x.id !== id)); }
+// Redraw every Up next list and queue button, and tell the page (window "queuechange") so it can update its counts.
+const queueViews = new Set();
+function queueChanged() {
+  queueViews.forEach(f => { try { f(); } catch (e) {} });
+  try { window.dispatchEvent(new Event("queuechange")); } catch (e) {}
+}
+window.addEventListener("storage", e => { if (e.key === QUEUE_KEY) queueChanged(); });
+// "Add to queue" for any card.
+function queueButton(v, onChange) {
+  const btn = el("button", { className: "tick queue" });
+  const paint = () => { if (!btn.isConnected && btn.dataset.drawn) return queueViews.delete(paint); btn.dataset.drawn = 1; setAction(btn, "queue", inQueue(v.id)); };
+  btn.addEventListener("click", () => { toggleQueue(v); if (onChange) onChange(); });
+  queueViews.add(paint);
+  paint();
+  return btn;
+}
+
 // Card actions as quiet icon buttons (label kept for screen readers and as a tooltip).
 const ACTIONS = {
   later: { off: "Watch later", on: "Saved for later", d: "M6.5 3.5h11v17l-5.5-3.8-5.5 3.8z", fill: true },
   watched: { off: "Mark watched", on: "Watched", d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.2l2.7 2.7L16.2 9.4", fill: false },
   fav: { off: "Favourite", on: "Favourite (on)", d: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z", fill: true },
+  queue: { off: "Add to queue", on: "In your queue", d: "M4 6h11M4 11h11M4 16h7M17.5 13v7M14 16.5h7", dOn: "M4 6h11M4 11h11M4 16h7M14.5 17l2.5 2.5 4.5-4.5", fill: false },
   music: { off: "Play in YouTube Music", d: "M9 18V5.5l11-2V16M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z", fill: false },
 };
 function setAction(btn, kind, on) {
@@ -148,7 +183,7 @@ function setAction(btn, kind, on) {
   btn.title = label;
   if (btn.tagName === "BUTTON") btn.setAttribute("aria-pressed", on ? "true" : "false");
   const filled = on && a.fill;
-  btn.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${a.d}"></path></svg>`;
+  btn.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${on && a.dOn ? a.dOn : a.d}"></path></svg>`;
 }
 
 // A star button for any card. `onChange` lets the page redraw if needed.
@@ -234,7 +269,7 @@ function watchPlayer(yt, iframe, autoplay) {
 // until it's prodded. Watch for that and prod it, gently first: re-seek and
 // play, then a playback-speed wiggle (what press-and-hold does), then reload
 // the video at the same spot. Each attempt is listed in the ?debug readout.
-function unstick(yt, iframe, v, resumeAt) {
+function unstick(yt, iframe) {
   yt.fixes = [];
   let stuckFor = 0, tries = 0;
   const timer = setInterval(() => {
@@ -247,11 +282,11 @@ function unstick(yt, iframe, v, resumeAt) {
     if (!stuck) { stuckFor = 0; return; }
     if (++stuckFor < 4 || tries >= 3) return;
     stuckFor = 0;
-    const from = Math.max(at || 0, resumeAt || 0);
+    const from = Math.max(at || 0, yt.resumeAt || 0);
     try {
       if (tries === 0) { yt.seekTo(from, true); yt.playVideo(); }
       else if (tries === 1) { yt.setPlaybackRate(2); setTimeout(() => { try { yt.setPlaybackRate(1); yt.playVideo(); } catch (e) {} }, 600); }
-      else { yt.loadVideoById({ videoId: v.id, startSeconds: from }); }
+      else { yt.loadVideoById({ videoId: yt.video.id, startSeconds: from }); }
     } catch (e) {}
     yt.fixes.push(["seek", "speed", "reload"][tries++]);
   }, 1000);
@@ -290,13 +325,18 @@ function makePlayer(v) {
     loadYouTubeApi().then(YT => {
       const yt = new YT.Player(iframe, {
         events: {
-          onReady: () => unstick(yt, iframe, v, resumeAt),
+          onReady: () => unstick(yt, iframe),
           onStateChange: e => {
-            if (e.data === 1) { yt.started = true; keepResume(yt); }                                // playing
-            if (e.data === 2 && yt.started && !yt.resumePending) saveProgress(v, yt.getCurrentTime(), yt.getDuration());   // paused
+            const now = yt.video;   // changes when the queue moves on
+            if (e.data === 1) {                                                                     // playing
+              if (!yt.started) removeFromQueue(now.id);
+              yt.started = true; keepResume(yt);
+            }
+            if (e.data === 2 && yt.started && !yt.resumePending) saveProgress(now, yt.getCurrentTime(), yt.getDuration());   // paused
             if (e.data === 0) {                                                                     // finished
-              clearProgress(v.id);
-              if (yt.started && !yt.finished) { yt.finished = true; recordFinish(v); }
+              clearProgress(now.id);
+              if (yt.started && !yt.finished) { yt.finished = true; recordFinish(now); }
+              if (yt.started) playNext(yt);
             }
           },
         },
@@ -304,13 +344,85 @@ function makePlayer(v) {
       yt.video = v;
       yt.resumeAt = resumeAt;
       yt.resumePending = resumeAt > 0;
+      yt.iframe = iframe; yt.box = player; yt.first = v;
       activePlayers.add(yt);
+      upNext(yt);
       if (document.body.classList.contains("debug")) watchPlayer(yt, iframe, autoplay);
     }).catch(() => { /* still plays; just no resume */ });
   }
   playBtn.addEventListener("click", () => mount(true));
   player.append(playBtn);
   return player;
+}
+
+// --- Playing through the queue ---
+// The next video loads into the same player (YouTube lets a player that's already playing go straight on,
+// where a new one would wait for a tap). Its saved spot is used, and resuming and finishing work as usual.
+function playNext(yt) {
+  const next = getQueue().find(x => x.id !== yt.video.id);
+  if (next) switchTo(yt, next);
+}
+function switchTo(yt, next) {
+  // Keep the spot in what was playing, unless it just finished.
+  if (yt.started && !yt.resumePending && !yt.finished) try { saveProgress(yt.video, yt.getCurrentTime(), yt.getDuration()); } catch (e) {}
+  const saved = getProgress()[next.id], at = saved ? saved[0] : 0;
+  Object.assign(yt, { video: next, started: false, finished: false, resumeAt: at, resumePending: at > 0, resumeSeeks: 0, resumeGuardUntil: 0 });
+  removeFromQueue(next.id);
+  if (yt.iframe) yt.iframe.title = next.title;
+  try { yt.loadVideoById({ videoId: next.id, startSeconds: at }); } catch (e) {}
+  upNext(yt);
+}
+// "Up next" under a player: what the queue will play after this video. Once the player has moved on from
+// the card's own video, it also says what's playing now, and the card's own title and buttons are hidden
+// (they'd be for the wrong video).
+function upNext(yt) {
+  const player = yt.box;
+  if (!player || !player.isConnected) return;
+  let box = yt.upNextBox;
+  if (!box) {
+    box = yt.upNextBox = el("div", { className: "upnext" });
+    player.after(box);
+    const redraw = () => { if (!box.isConnected) return queueViews.delete(redraw); draw(); };
+    queueViews.add(redraw);
+  }
+  function row(v, label) {
+    const play = el("button", { className: "upnext-play", title: `Play ${v.title} now` }, [
+      el("img", { src: v.thumbnail || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`, alt: "", loading: "lazy" }),
+      el("span", { className: "upnext-text" }, [
+        el("span", { className: "upnext-title", textContent: v.title }),
+        el("span", { className: "upnext-sub", textContent: [label, v.channel].filter(Boolean).join(" · ") }),
+      ]),
+    ]);
+    play.addEventListener("click", () => switchTo(yt, v));
+    const remove = el("button", { className: "upnext-remove", textContent: "✕", ariaLabel: `Remove ${v.title} from the queue`, title: "Remove from queue" });
+    remove.addEventListener("click", () => removeFromQueue(v.id));
+    return el("li", {}, [play, remove]);
+  }
+  function draw() {
+    const moved = yt.video.id !== yt.first.id;
+    const card = player.closest(".card");
+    if (card) card.classList.toggle("moved-on", moved);
+    const q = getQueue().filter(x => x.id !== yt.video.id);
+    const parts = [];
+    if (moved) {
+      const v = yt.video;
+      parts.push(el("div", { className: "upnext-now" }, [
+        el("span", { className: "upnext-label", textContent: "Now playing" }),
+        el("p", { className: "title", textContent: v.title }),
+        el("div", { className: "sub", textContent: v.channel || "" }),
+      ]));
+    }
+    if (q.length) {
+      const clear = el("button", { className: "upnext-clear", textContent: "Clear" });
+      clear.addEventListener("click", () => setQueue([]));
+      parts.push(el("div", { className: "upnext-head" }, [
+        el("span", { className: "upnext-label", textContent: `Up next · ${q.length}` }), clear,
+      ]), el("ol", { className: "upnext-list" }, q.map((v, i) => row(v, i === 0 ? "Plays next" : ""))));
+    }
+    box.hidden = !parts.length;
+    box.replaceChildren(...parts);
+  }
+  draw();
 }
 
 // Opens the video in the YouTube Music app, which plays in the background

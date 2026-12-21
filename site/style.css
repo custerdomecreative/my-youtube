@@ -422,3 +422,30 @@ html .update-btn { padding: 4px 12px; }
   html .tabbar a[aria-current="page"] { color: var(--accent); }
   html .tabbar a[aria-current="page"] svg { stroke-width: 2.2; fill: var(--accent-soft); }
 }
+
+/* Queue: "Up next" under a playing video (player.js upNext) */
+.upnext { border-bottom: 1px solid var(--line); padding: 10px 14px 6px; }
+.upnext[hidden] { display: none; }
+.upnext-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.upnext-now { padding-bottom: 8px; }
+.upnext-now .title { margin: 4px 0 2px; }
+.upnext-now + .upnext-head { border-top: 1px solid var(--line); padding-top: 8px; }
+.upnext-head { display: flex; justify-content: space-between; align-items: center; }
+.upnext-clear { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 0; }
+.upnext-clear:hover { color: var(--ink); }
+.upnext-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.upnext-list li { display: flex; align-items: center; gap: 6px; }
+.upnext-play { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; padding: 4px 0; border-radius: 6px; }
+.upnext-play:focus-visible { outline: 2px solid var(--accent); }
+.upnext-play img { width: 88px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; flex: none; background: var(--raised); }
+.upnext-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.upnext-title { font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.upnext-sub { font-size: 12px; color: var(--muted); }
+.upnext-remove { flex: none; border: 0; background: none; color: var(--muted); font-size: 15px; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; }
+.upnext-remove:hover { color: var(--ink); background: var(--raised); }
+/* Once the queue has moved this card's player on to another video, the card's own title and buttons would be
+   for the wrong one: "Now playing" in the Up next box takes their place. */
+.card.moved-on > .meta { display: none; }
+.card.moved-on .upnext { border-bottom: 0; }
+.card.watched .upnext img { filter: none; }
+.card.watched .upnext .title { color: var(--ink); }

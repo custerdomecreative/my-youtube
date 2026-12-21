@@ -14,8 +14,8 @@
   const TRACKED = { "watched-v1": "watched", "finished-v1": "finished", "news-read-v1": "read", "later-v1": "videoLater", "news-later-v1": "newsLater", "favourites-v1": "favourites",
                     "ai-later-v1": "aiVideoLater", "ai-news-later-v1": "aiNewsLater",
                     "games-later-v1": "gamesVideoLater", "games-news-later-v1": "gamesNewsLater",
-                    "listen-later-v1": "listenLater" };
-  const SETS = ["watched", "finished", "read"], LISTS = ["videoLater", "newsLater", "favourites", "aiVideoLater", "aiNewsLater", "gamesVideoLater", "gamesNewsLater", "listenLater"];
+                    "listen-later-v1": "listenLater", "queue-v1": "videoQueue" };
+  const SETS = ["watched", "finished", "read"], LISTS = ["videoLater", "newsLater", "favourites", "aiVideoLater", "aiNewsLater", "gamesVideoLater", "gamesNewsLater", "listenLater", "videoQueue"];
   const KIND_KEY = Object.fromEntries(Object.entries(TRACKED).map(([k, v]) => [v, k]));
   const TOMBSTONE_DAYS = 30;
 

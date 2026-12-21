@@ -58,6 +58,7 @@
       <button class="tab" data-view="new" aria-pressed="true">New<span class="count" id="count-new"></span></button>
       <button class="tab" data-view="playing" aria-pressed="false">Playing<span class="count" id="count-playing"></span></button>
       <button class="tab" data-view="later" aria-pressed="false">Later<span class="count" id="count-later"></span></button>
+      <button class="tab" data-view="queue" aria-pressed="false">Queue<span class="count" id="count-queue"></span></button>
       <button class="tab" data-view="favs" aria-pressed="false">★<span class="count" id="count-favs"></span></button>
       <button class="tab" data-view="all" aria-pressed="false">All<span class="count" id="count-all"></span></button>
     </div>
@@ -102,7 +103,7 @@
   let view = "new";
   // The front page links here with #later (the watch list) and the like.
   const startView = location.hash.slice(1);
-  if (["new", "playing", "later", "favs", "all"].includes(startView)) {
+  if (["new", "playing", "later", "queue", "favs", "all"].includes(startView)) {
     view = startView;
     document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
   }
@@ -118,6 +119,7 @@
   function inView(name) {
     if (name === "new") return videos.filter(v => !watched.has(v.id) && !isLater(v.id));
     if (name === "later") return later;
+    if (name === "queue") return getQueue();   // games videos too: there's one queue
     if (name === "playing") return getPlaying().filter(v => isWatch(v) && !watched.has(v.id));
     if (name === "favs") return getFavourites().filter(isWatch).reverse();   // newest first
     return videos;
@@ -137,7 +139,7 @@
           el("p", { className: "title", textContent: v.title }),
           el("div", { className: "sub", textContent: `${v.channel} · ${ago(v.published)}` }),
         ]),
-        el("div", { className: "actions" }, [laterBtn, tick, favButton(v, () => { if (!belongs(v)) render(); else counts(); }), youtubeLink(v), musicLink(v)]),
+        el("div", { className: "actions" }, [laterBtn, tick, queueButton(v, () => { if (!belongs(v)) render(); else counts(); }), favButton(v, () => { if (!belongs(v)) render(); else counts(); }), youtubeLink(v), musicLink(v)]),
       ]),
     ]);
     node.dataset.id = v.id;
@@ -161,7 +163,7 @@
     });
     tick.addEventListener("click", () => {
       if (watched.has(v.id)) watched.delete(v.id);
-      else { watched.add(v.id); later = later.filter(x => x.id !== v.id); clearProgress(v.id); }
+      else { watched.add(v.id); later = later.filter(x => x.id !== v.id); clearProgress(v.id); removeFromQueue(v.id); }
       afterChange();
     });
     paint();
@@ -169,7 +171,7 @@
   }
 
   function counts() {
-    for (const name of ["new", "playing", "later", "favs", "all"]) {
+    for (const name of ["new", "playing", "later", "queue", "favs", "all"]) {
       document.getElementById(`count-${name}`).textContent = byChannel(inView(name)).length;
     }
     updateBulk();
@@ -196,6 +198,7 @@
         new: ["All caught up.", "That's everything. Go do something else."],
         playing: ["Nothing in progress.", "Videos you've started but not finished show up here."],
         later: ["Nothing saved.", "Tap “Watch later” on a video to keep it here."],
+        queue: ["Nothing queued.", "Tap “Add to queue” on videos, then play the first: the rest follow on, one after another."],
         favs: ["No favourites yet.", "Tap “☆ Favourite” on any video to keep it here for good."],
         all: ["Nothing here yet.", "Check back after the next update."],
       };
@@ -263,6 +266,7 @@
   window.addEventListener("pageshow", e => { if (e.persisted) refreshSoon(); });
   window.onStateSynced = refreshSoon;   // another device changed something: redraw instead of reloading
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });
+  window.addEventListener("queuechange", () => { if (loaded) counts(); });
   window.addEventListener("storage", e => { if (["watched-v1", KEYS.later, "progress-v1", "favourites-v1"].includes(e.key)) refreshSoon(); });
 
   // The front page links to a video as watch.html?v=<id>: find it and start it. The address keeps ?v= until
@@ -274,7 +278,7 @@
     let node = find();
     if (!node) {   // hidden by the channel filter or sitting in another tab: look everywhere
       channel = ""; store(KEYS.channel, ""); buildChannelMenu();
-      for (const name of ["later", "new", "playing", "favs", "all"]) {
+      for (const name of ["later", "queue", "new", "playing", "favs", "all"]) {
         view = name;
         document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === name)));
         render();
