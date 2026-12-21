@@ -32,25 +32,6 @@
   };
   const libraryLink = id => `commonplace.html#library/${encodeURIComponent(id)}`;
 
-  // ---------- picking passages ----------
-  // One passage per day, the same on every device: a random pick seeded by the date, over the passages
-  // sorted by id. Favourites and passages not seen for a long time weigh more.
-  function pickSeeded(items, weight, salt) {
-    if (!items.length) return null;
-    const rng = CP.seeded(`${salt}:${CP.todayStr()}`);
-    const list = items.slice().sort((a, b) => (a.h.id < b.h.id ? -1 : 1));
-    const weights = list.map(weight);
-    let r = rng() * weights.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < list.length; i++) { r -= weights[i]; if (r <= 0) return list[i]; }
-    return list[list.length - 1];
-  }
-  function libraryWeight({ h }) {
-    let w = h.favourite ? 3 : 1;
-    const e = CP.getReview(h.id);
-    if (!e) return w * 2.5;                       // never reviewed: long unseen
-    const days = e.last ? Math.max(0, (new Date(CP.todayStr()) - new Date(e.last)) / 86400000) : 90;
-    return w * (1 + Math.min(days, 365) / 90);
-  }
   const usable = ({ src, h }) => src.kind !== "thoughts" && h.text && h.text.length >= 25 && h.text.length <= 700
     && (CP.getReview(h.id) || {}).state !== "discarded";
 
@@ -70,8 +51,8 @@
       el("a", { class: "link-strong", href: "watch.html", text: "Open Watch to set it up →" }));
   }
 
-  // ---------- Commonplace: lead, library, now reading, latest note ----------
-  let leadId = null, libId = null;   // so the library pick doesn't repeat the lead
+  // ---------- Commonplace: lead (today's review) and now reading ----------
+  let leadId = null;
 
   function renderLead() {
     const box = $("lead");
@@ -112,45 +93,20 @@
     return img;
   }
 
+  // Now reading: only a book that's pinned (by hand, or by starting it on Goodreads). When nothing is pinned
+  // (between books), nothing shows. "From your library" and "Your latest note" were taken off in Dec 2026.
   function renderLibrary() {
     const box = $("lib");
     box.replaceChildren();
-    if (!CP.hasToken()) return void box.append(el("div", { class: "block" }, kicker("From your library"), setupNote()));
-    if (!ready()) return void box.append(el("div", { class: "block" }, kicker("From your library"), el("p", { class: "loading", text: "Loading…" })));
-    const all = CP.allHighlights();
-
-    // From your library
-    const q = CP.hasHighlightData() ? CP.dailyQueue() : { pending: [] };
-    const skip = new Set([leadId, ...q.pending]);
-    const pick = pickSeeded(all.filter(x => usable(x) && !skip.has(x.h.id)), libraryWeight, "library");
-    libId = pick ? pick.h.id : null;
-    if (pick) box.append(el("div", { class: "block" }, kicker("From your library"), quote(pick.h.text, "plain"), cite(pick.src, pick.h, false)));
-
-    // Now reading
+    if (!CP.hasToken() || !ready()) return;
     const reading = CP.nowReading();
-    if (reading) {
+    if (reading && reading.pinned) {
       const { src } = reading, n = src.highlights.length;
       box.append(el("div", { class: "block" }, kicker("Now reading"),
         el("div", { class: "reading" }, el("a", { href: libraryLink(src.id), "aria-hidden": "true", tabindex: "-1" }, coverEl(src)),
           el("div", {}, el("a", { class: "t", href: libraryLink(src.id), text: src.title }),
             el("div", { class: "by", text: [src.author, plural(n, "highlight")].filter(Boolean).join(" · ") })))));
     }
-
-    // Your latest note: the note most recently written or edited (a note typed in the app counts from when you
-    // last changed it, a Kindle note from when it was imported).
-    let latest = null, latestAt = "";
-    for (const x of all) {
-      if (!x.h.note || !x.h.note.trim()) continue;
-      const at = x.h.noteEdited ? x.h.updated : x.h.created;
-      if (at > latestAt) { latestAt = at; latest = x; }
-    }
-    if (latest) {
-      const { src, h } = latest;
-      box.append(el("div", { class: "block" }, kicker("Your latest note"), el("p", { class: "note-quote", text: h.note.trim() }),
-        el("div", { class: "cite" }, src.kind === "thoughts" ? "From " : "On ", src.author && src.kind !== "thoughts" ? `${src.author}, ` : "",
-          el("a", { href: libraryLink(src.id) }, el("i", { text: src.title })))));
-    }
-    if (!box.children.length) box.append(el("div", { class: "block" }, kicker("From your library"), el("p", { class: "quiet", text: "Your highlights will appear here." })));
   }
 
   // The first sync decides what's on this device; wait for it (briefly) before picking today's set, so an empty
