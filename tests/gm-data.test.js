@@ -46,4 +46,13 @@ assert.deepStrictEqual(GM.entriesFor(j, spyro.slug).map(e => e.id), ["2", "1"]);
 assert.deepStrictEqual(GM.entriesFor(j, null).map(e => e.id), ["5"]);
 assert.deepStrictEqual(GM.gamesWithNotes(j).map(g => [g.slug, g.count]), [[spyro.slug, 2], [dq.slug, 1]]);
 
+// A daily older note: only notes from 3+ days before, the same pick all day, none when there are none.
+const day = "2026-12-24";
+const pick = GM.dailyNote(j, day);
+assert.ok(pick && ["1", "3"].includes(pick.id), "picks a note from 3+ days ago");   // 2 is too recent; 4 deleted; 5 unfiled
+assert.strictEqual(GM.dailyNote(j, day).id, pick.id);
+assert.strictEqual(GM.dailyNote(j, "2026-12-20"), null);
+const seen = new Set(["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29"].map(d => GM.dailyNote(j, d).id));
+assert.ok(seen.size >= 2, "varies from day to day");
+
 console.log("gm-data: ok");
