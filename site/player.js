@@ -84,6 +84,32 @@ function clearProgress(id) {
   const all = getProgress();
   if (id in all) { delete all[id]; writeProgress(all); }
 }
+// Videos actually watched to the end here (as opposed to ticked off, one by one or in bulk). A weekly job
+// on the Mac adds these to YouTube's own watch history. Finishing also ticks the video and takes it off
+// Watch Later, as the tick button does.
+const FINISHED_KEY = "finished-v1", FINISHED_AT = 0.9;
+function recordFinish(v) {
+  const get = k => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } };
+  const put = (k, x) => { try { localStorage.setItem(k, JSON.stringify(x)); } catch (e) {} };
+  for (const key of [FINISHED_KEY, "watched-v1"]) {
+    const ids = get(key);
+    if (!ids.includes(v.id)) put(key, [...ids, v.id]);
+  }
+  for (const key of ["later-v1", "games-later-v1"]) {
+    const list = get(key);
+    if (list.some(x => x.id === v.id)) put(key, list.filter(x => x.id !== v.id));
+  }
+  // The page keeps its own copy of the ticks: have it re-read them, or its next save would undo this one.
+  if (typeof window.onStateSynced === "function") window.onStateSynced();
+}
+// Called while a video plays. Counts once per opened player, so unticking it mid-video sticks.
+function checkFinish(yt) {
+  if (yt.finished || !yt.started || yt.resumePending) return;
+  // A live stream is always "at the end", so it never counts from its position.
+  if (yt.getVideoData && (yt.getVideoData() || {}).isLive) return;
+  const duration = yt.getDuration();
+  if (duration > 0 && yt.getCurrentTime() >= duration * FINISHED_AT) { yt.finished = true; recordFinish(yt.video); }
+}
 // Partly watched videos, most recently played first.
 function getPlaying() {
   return Object.entries(getProgress())
@@ -159,7 +185,7 @@ function saveAll() {
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveAll(); });
 window.addEventListener("pagehide", saveAll);
 setInterval(() => activePlayers.forEach(p => {
-  try { if (p.getPlayerState() === 1 && !keepResume(p)) saveProgress(p.video, p.getCurrentTime(), p.getDuration()); } catch (e) {}
+  try { if (p.getPlayerState() === 1 && !keepResume(p)) { saveProgress(p.video, p.getCurrentTime(), p.getDuration()); checkFinish(p); } } catch (e) {}
 }), 5000);
 
 // The embed's start= parameter alone isn't reliable: YouTube sometimes drops
@@ -268,7 +294,10 @@ function makePlayer(v) {
           onStateChange: e => {
             if (e.data === 1) { yt.started = true; keepResume(yt); }                                // playing
             if (e.data === 2 && yt.started && !yt.resumePending) saveProgress(v, yt.getCurrentTime(), yt.getDuration());   // paused
-            if (e.data === 0) clearProgress(v.id);                                                  // finished
+            if (e.data === 0) {                                                                     // finished
+              clearProgress(v.id);
+              if (yt.started && !yt.finished) { yt.finished = true; recordFinish(v); }
+            }
           },
         },
       });
