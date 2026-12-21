@@ -16,7 +16,7 @@ published with GitHub Pages, and it opens on Today.
 
 Old links still work: `channels.html` goes to the Channels tab and `today.html` goes to Today.
 The AI desk was removed in December 2026 (its channels, AI Explained and Dwarkesh Patel, are in
-Watch now); `ai.html` and the old `?s=ai` links open Watch or Today instead.
+Watch now, and its AI news is gone); `ai.html` and the old `?s=ai` links open Watch or Today instead.
 
 ## How it works
 
@@ -72,14 +72,6 @@ page where the site allows it (not NYT).
 `"max_items"` and `"max_age_days"` on a source replace the news limits (25 stories,
 48 hours). The front page shows the newest unplayed episode of each show and an
 unread issue from the last week.
-
-## AI news (Kindle only)
-
-The app has no AI section any more. `ai-feeds.json` still lists AI newsletters for the Kindle
-editions: `scripts/fetch_news.py ai` writes `ai-news.enc.json` (encrypted with `NEWS_PASSWORD`),
-which the morning paper's "From the AI desk" section reads, and the Saturday AI digest reads the
-feeds directly. Stories saved to the old AI Read later list still go into the next paper, and
-videos on the old AI Watch later list move into the Watch list the next time Watch is opened.
 
 ## Update now button
 
@@ -360,10 +352,5 @@ Now reading book here within a couple of hours, on every device.
 - Run it now: Actions tab → "Goodreads now reading" → "Run workflow". To stop it,
   disable that workflow.
 
-## Kindle editions
-
-`scripts/kindle.py` (run by `.github/workflows/kindle.yml`) emails ebooks to the Kindle:
-Today's paper every morning around 7am Irish time, and the week's AI posts on Saturdays
-around 8am. Run **Actions → Send to Kindle → Run workflow** to send one now. Needs the
-`GMAIL_USER`, `GMAIL_APP_PASSWORD` (a Google app password) and `KINDLE_EMAIL` secrets; the
-sending address must be on Amazon's approved list. Logs show counts only.
+The Kindle editions (a daily paper and a Saturday AI digest emailed to the Kindle) were switched off
+in December 2026; `scripts/kindle.py` and its workflow are in the git history if they're ever wanted again.
