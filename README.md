@@ -7,7 +7,7 @@ published with GitHub Pages, and it opens on Today.
 
 | Section | Page | What it is |
 | --- | --- | --- |
-| Today | `index.html` | The front page: a highlight to start the day, From your library, Now reading, Now playing, today's paper, podcasts and newsletters, your watch list. Built on this device from the other sections' data. |
+| Today | `index.html` | The front page: today's review, today's paper and games headlines, Now reading (only when a book is pinned), Now playing (add a journal note from here), Up next, From your journal, New in games, podcasts and newsletters, your watch list. Built on this device from the other sections' data. |
 | Commonplace Book | `commonplace.html` | Highlights and review (private, see below). On the phone tab bar it's "Book". |
 | Writing | `writing.html` | Fiction: stories with drafts that save as you type, story notes (characters, places, world), editor's notes from Claude (it comments, never writes your prose), saved versions, an Ideas inbox (typed, a Commonplace highlight's **Story idea** button, or text shared to Save quote starting "Story idea") and Progress (words and writing days per week up to the end-of-March review). Private, synced to `writing/` in the state repository. On the phone tab bar it's "Write". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
@@ -84,7 +84,9 @@ unread issue from the last week.
   `site/playing.json`. A weekly scheduled Claude task reads the shelf through the
   Backloggd connector on Aaron's Mac and commits that file (Backloggd shows GitHub's
   servers a bot check, so the update job can't read it). Edit the file by hand on
-  GitHub to change it sooner. Each game shows its **play journal**:
+  GitHub to change it sooner. The same task copies the private "Up Next" list (covers and
+  time to beat) to `games/upnext.json` in the private state repository for Today. Each
+  game shows its **play journal**:
   notes typed on the page, or spoken into a **Game note** Shortcut (below). Games
   that leave the shelf keep their notes under "Earlier games". Today shows the same
   games under **Now playing**, with the latest note.

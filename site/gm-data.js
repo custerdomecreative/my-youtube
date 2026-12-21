@@ -10,6 +10,8 @@
 //
 //   games/inbox/*.txt     written by the Shortcut, removed here once copied into journal.json
 //   games/journal.json    { id: entry } merged per entry by time (t); a deletion is an entry with deleted: true
+//   games/upnext.json     the Backloggd "Up Next" list (private there, so kept in the private repo), written
+//                         weekly by the scheduled Claude task: { updated, games: [{ slug, title, cover, url, hoursToFinish, averageHours }] }
 //
 // An entry: { id, at, game: slug | null, title, cover, raw, text, tidied, src: "voice" | "typed", t, deleted }
 (function (root, factory) {
@@ -19,9 +21,9 @@
 })(this, function () {
   "use strict";
   const STATE_REPO = "custerdomecreative/my-youtube-state";
-  const ROOT = "games", JOURNAL = "games/journal.json", INBOX = "games/inbox";
+  const ROOT = "games", JOURNAL = "games/journal.json", INBOX = "games/inbox", UPNEXT = "games/upnext.json";
   const TOKEN_KEY = "gh-token-v1", AI_KEY = "cp-anthropic-key-v1";
-  const LS = { journal: "gm-journal-v1", sha: "gm-journal-sha-v1", dirty: "gm-journal-dirty-v1", playing: "gm-playing-v1" };
+  const LS = { journal: "gm-journal-v1", sha: "gm-journal-sha-v1", dirty: "gm-journal-dirty-v1", playing: "gm-playing-v1", upnext: "gm-upnext-v1" };
   const MODEL = "claude-haiku-5-5";   // tidying a few spoken sentences: the cheap model is plenty
 
   // ---------- pure helpers (tested in tests/gm-data.test.js) ----------
@@ -86,7 +88,19 @@
     return [...map.values()].sort((a, b) => (a.last < b.last ? 1 : -1));
   }
 
-  const pure = { mergeRecords, parseInboxName, inboxId, nameKeys, guessGame, entriesFor, gamesWithNotes };
+  // One older journal note a day, the same on every device: notes written at least 3 days before `day`
+  // (YYYY-MM-DD), picked by a hash of the day. null if there are none yet.
+  function dailyNote(journal, day) {
+    const cutoff = new Date(new Date(day + "T00:00:00").getTime() - 3 * 86400000).toISOString();
+    const list = Object.values(journal).filter(e => !e.deleted && e.game && (e.text || e.raw) && e.at < cutoff).sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (!list.length) return null;
+    let h = 2166136261;
+    for (const c of "journal:" + day) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;   // mix, so the low bits vary too
+    return list[(h >>> 0) % list.length];
+  }
+
+  const pure = { mergeRecords, parseInboxName, inboxId, nameKeys, guessGame, entriesFor, gamesWithNotes, dailyNote };
   if (typeof window === "undefined") return pure;
 
   // ---------- browser part ----------
@@ -98,6 +112,7 @@
 
   let journal = lsGet(LS.journal, {}), sha = lsGet(LS.sha, null), dirty = lsGet(LS.dirty, false);
   let playing = lsGet(LS.playing, null);   // last playing.json seen: { updated, games, error }
+  let upnext = lsGet(LS.upnext, null);     // last games/upnext.json seen
   const listeners = new Set();
   const emit = () => listeners.forEach(f => { try { f(); } catch (e) {} });
   function persist() { lsSet(LS.journal, journal); lsSet(LS.sha, sha); lsSet(LS.dirty, dirty); }
@@ -112,6 +127,16 @@
       if (data && Array.isArray(data.games)) { playing = data; lsSet(LS.playing, data); emit(); }
     } catch (e) { /* keep the copy on this device */ }
     return playing;
+  }
+
+  // ---------- Up Next (from the private repo) ----------
+  async function loadUpNext() {
+    if (!token()) return upnext;
+    try {
+      const res = await gh(UPNEXT, {}, true);
+      if (res.ok) { const d = JSON.parse(await res.text()); if (d && Array.isArray(d.games) && !same(d, upnext)) { upnext = d; lsSet(LS.upnext, d); emit(); } }
+    } catch (e) { /* keep the copy on this device */ }
+    return upnext;
   }
 
   // ---------- the journal ----------
@@ -283,6 +308,7 @@ Call record_notes once with every note's index. If you can't use the tool, reply
     sync, loadPlaying, onChange: f => { listeners.add(f); return () => listeners.delete(f); },
     getStatus: () => status, hasToken: () => !!token(), hasKey: () => !!aiKey(),
     playing: () => (playing && playing.games) || [], playingInfo: () => playing,
+    loadUpNext, upNext: () => (upnext && upnext.games) || [], noteOfTheDay: day => dailyNote(journal, day),
     entries: slug => entriesFor(journal, slug), unfiled: () => entriesFor(journal, null), games: () => gamesWithNotes(journal),
     latest: slug => entriesFor(journal, slug)[0] || null, get: id => journal[id],
     addTyped, setText, setGame, remove, restore,
