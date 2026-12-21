@@ -15,9 +15,9 @@
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
 <script>
-  // The AI pages moved to the AI desk (ai.html); old watch.html?s=ai links go there, keeping a video link.
+  // Old watch.html?s=ai links (the AI pages, later the AI desk) now just open Watch, keeping a video link.
   { const p = new URLSearchParams(location.search);
-    if (p.get("s") === "ai") location.replace("ai.html" + (p.get("v") ? `?v=${encodeURIComponent(p.get("v"))}` : "#videos")); }
+    if (p.get("s") === "ai") location.replace("watch.html" + (p.get("v") ? `?v=${encodeURIComponent(p.get("v"))}` : "")); }
 </script>
 <link rel="stylesheet" href="style.css">
 <script src="sync.js"></script>
@@ -77,12 +77,22 @@
 <script src="channels.js"></script>
 <script src="lectures.js"></script>
 <script>
-  // Everything here is stored on this device only. (The AI videos live on the AI desk, ai.html.)
-  const KEYS = { watched: "watched-v1", later: "later-v1", channel: "channel-v1" };
+  // Everything here is stored on this device only (and synced by sync.js).
+  const KEYS = { watched: "watched-v1", later: "later-v1", channel: "channel-v1", aiLater: "ai-later-v1" };
   const load = (key, fallback) => {
     try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
   };
   const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} };
+  // The AI desk (removed Dec 2026) had its own Watch Later list: fold it into this one, once. Both lists
+  // are synced, so the move reaches the other devices too.
+  function foldAiLater() {
+    const ai = load(KEYS.aiLater, []);
+    if (!ai.length) return;
+    const mine = load(KEYS.later, []), have = new Set(mine.map(v => v.id));
+    store(KEYS.later, mine.concat(ai.filter(v => v && v.id && !have.has(v.id))));
+    store(KEYS.aiLater, []);
+  }
+  foldAiLater();
 
   let watched = new Set(load(KEYS.watched, []));
   // Saved videos keep their full details so they survive after

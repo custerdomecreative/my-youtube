@@ -16,8 +16,8 @@
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
 <script>
-  // The AI pages used to live at ./?s=ai; they are now the AI desk.
-  if (new URLSearchParams(location.search).get("s") === "ai") location.replace("ai.html");
+  // The AI pages used to live at ./?s=ai (later the AI desk); their videos are in Watch now.
+  if (new URLSearchParams(location.search).get("s") === "ai") location.replace("watch.html");
 </script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="today.css">
@@ -32,7 +32,6 @@
     <section class="cell lead" id="lead" aria-label="Today's review"><p class="loading">Loading…</p></section>
     <section class="cell news" id="news" aria-label="News"></section>
     <div class="cell lib" id="lib"></div>
-    <section class="cell ai" id="ai" aria-label="The AI desk" hidden></section>
   </div>
   <section class="watch" id="listen" aria-label="Podcasts and newsletters" hidden></section>
   <section class="watch" id="watch" aria-label="Watch" hidden></section>

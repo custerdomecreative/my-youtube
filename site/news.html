@@ -16,9 +16,9 @@
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
 <script>
-  // The AI pages moved to the AI desk (ai.html); old news.html?s=ai links go there, keeping a story link.
+  // Old news.html?s=ai links (the AI pages, later the AI desk, both gone) just open News.
   { const p = new URLSearchParams(location.search);
-    if (p.get("s") === "ai") location.replace("ai.html" + (p.get("story") ? `?story=${encodeURIComponent(p.get("story"))}` : "")); }
+    if (p.get("s") === "ai") location.replace("news.html"); }
 </script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="news.css">
@@ -74,7 +74,6 @@
 <script>
   // Everything here is stored on this device only. News opens on today's paper, a short finished list
   // (see paper.js). "All stories" is the whole feed, with New / Later / All and search.
-  // The AI desk (ai.html) uses the same password and read ticks but keeps its own Read Later list.
   const { load, store, el, ago } = NewsCore;
   const KEYS = { read: "news-read-v1", later: "news-later-v1", source: "news-source-v1" };
 

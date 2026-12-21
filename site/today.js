@@ -70,8 +70,8 @@
       el("a", { class: "link-strong", href: "watch.html", text: "Open Watch to set it up →" }));
   }
 
-  // ---------- Commonplace: lead, library, now reading, latest note, AI passage ----------
-  let leadId = null, libId = null;   // so the library and AI picks don't repeat the lead
+  // ---------- Commonplace: lead, library, now reading, latest note ----------
+  let leadId = null, libId = null;   // so the library pick doesn't repeat the lead
 
   function renderLead() {
     const box = $("lead");
@@ -161,7 +161,7 @@
     const s = CP.getStatus().state;
     return waited || (s !== "idle" && s !== "syncing");
   }
-  function renderCommonplace() { renderLead(); renderLibrary(); renderAiDesk(); }
+  function renderCommonplace() { renderLead(); renderLibrary(); }
 
   // ---------- News ----------
   async function loadStories(prefix) {
@@ -186,7 +186,7 @@
       : Array.isArray(p) ? p.map(r => r[0]).join("") : "").split(/\s+/).filter(Boolean).length, 0);
     return words ? Math.max(1, Math.round(words / 230)) : 0;
   }
-  const storyHref = (s, ai) => (s.text ? `${ai ? "ai.html" : "news.html"}?story=${encodeURIComponent(s.id)}` : s.link);
+  const storyHref = s => (s.text ? `news.html?story=${encodeURIComponent(s.id)}` : s.link);
   const storyAttrs = s => (s.text ? {} : { target: "_blank", rel: "noopener" });
   const sourceLine = s => [s.source, minutesToRead(s) ? `${minutesToRead(s)} min read` : ""].filter(Boolean).join(" · ");
 
@@ -221,28 +221,6 @@
     heads.forEach((s, i) => box.append(el("article", { class: `hl${i >= 3 ? " extra" : ""}` },
       el("a", { class: "h", href: storyHref(s), ...storyAttrs(s), text: s.title }), el("div", { class: "src", text: sourceLine(s) }))));
     box.append(el("a", { class: "link-strong", href: "news.html", text: `Today's paper — ${paper.length} ${paper.length === 1 ? "story" : "stories"} →` }));
-  }
-
-  // ---------- The AI desk ----------
-  let aiNews = null, aiVideos = null;
-  function renderAiDesk() {
-    const box = $("ai");
-    const items = [];
-    if (aiNews && aiNews.stories) {
-      const s = recent(aiNews.stories, "ai-news-later-v1")[0];
-      if (s) items.push(el("article", {}, kicker(`News · ${s.source}`, "small"),
-        el("a", { class: "h", href: storyHref(s, true), ...storyAttrs(s), text: s.title }),
-        minutesToRead(s) ? el("div", { class: "src", text: `${minutesToRead(s)} min read` }) : null));
-    }
-    if (aiVideos) {
-      const watched = new Set(load("watched-v1", [])), later = new Set(load("ai-later-v1", []).map(v => v.id));
-      const v = aiVideos.find(x => !watched.has(x.id) && !later.has(x.id));
-      if (v) items.push(el("article", {}, kicker(`Video · ${v.channel}`, "small"),
-        el("a", { class: "ai-video", href: `ai.html?v=${encodeURIComponent(v.id)}` }, el("img", { class: "thumb small", src: v.thumbnail, alt: "", loading: "lazy" }),
-          el("span", { class: "h", text: v.title }))));
-    }
-    box.hidden = !items.length;
-    box.replaceChildren(...(items.length ? [el("div", { class: "watch-head" }, kicker("The AI desk"), el("a", { href: "ai.html", text: "Open the AI desk →" })), el("div", { class: "ai-items" }, items)] : []));
   }
 
   // ---------- Podcasts & Newsletters ----------
@@ -298,7 +276,7 @@
   }
 
   // ---------- go ----------
-  function renderAll() { renderCommonplace(); renderNews(); renderAiDesk(); renderListen(); renderWatch(); }
+  function renderAll() { renderCommonplace(); renderNews(); renderListen(); renderWatch(); }
   renderAll();
 
   CP.onChange(() => { clearTimeout(renderAll.t); renderAll.t = setTimeout(renderCommonplace, 200); });
@@ -306,9 +284,7 @@
   CP.init();
 
   loadStories("").then(d => { newsData = d; renderNews(); });
-  loadStories("ai-").then(d => { aiNews = d; renderAiDesk(); });
   loadStories("listen-").then(d => { listenData = d; renderListen(); });
-  DataCache.load("ai-videos.json").then(d => { aiVideos = d.videos || []; renderAiDesk(); }).catch(() => {});
   DataCache.load("videos.json")
     .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
 
@@ -318,5 +294,5 @@
   window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
   // Another device changed something: redraw instead of reloading the page.
   window.onStateSynced = renderAll;
-  window.addEventListener("storage", e => { if (/^(watched-v1|later-v1|ai-later-v1|news-read-v1|news-later-v1|ai-news-later-v1|listen-later-v1)$/.test(e.key || "")) { renderNews(); renderAiDesk(); renderListen(); renderWatch(); } });
+  window.addEventListener("storage", e => { if (/^(watched-v1|later-v1|news-read-v1|news-later-v1|listen-later-v1)$/.test(e.key || "")) { renderNews(); renderListen(); renderWatch(); } });
 })();

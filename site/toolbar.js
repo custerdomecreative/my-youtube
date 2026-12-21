@@ -50,7 +50,7 @@
   }
   function startBlock() {
     const until = Date.now() + BLOCK_MINUTES * 60000;
-    if (!confirm(`Block Watch, News and AI until ${fmt(until)}?\n\nThis can't be undone, and it applies to your other devices too.`)) return;
+    if (!confirm(`Block Watch and News until ${fmt(until)}?\n\nThis can't be undone, and it applies to your other devices too.`)) return;
     try { localStorage.setItem(BLOCK_KEY, String(until)); } catch (e) {}
     showBlock();
   }
@@ -120,14 +120,13 @@
     write: { label: "Writing", tab: "Write", href: "writing.html", icon: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4" },
     news: { label: "News", tab: "News", href: "news.html", icon: "M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5" },
     listen: { label: "Podcasts & Newsletters", tab: "Listen", href: "listen.html", icon: "M3 14v-2a9 9 0 0 1 18 0v2M3 14h4v6H4a1 1 0 0 1-1-1zM21 14h-4v6h3a1 1 0 0 0 1-1z" },
-    ai: { label: "AI", tab: "AI", href: "ai.html", icon: "M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3M6 6h12v12H6zM10 10h4v4h-4z" },
     watch: { label: "Watch", tab: "Watch", href: "watch.html", icon: "M3 6h18v12H3zM10 9.5v5l4.5-2.5z" },
   };
   // Sections kept in the app but left out of the navigation for now. Writing (writing.html) is hidden at
   // Aaron's request (Dec 2026): everything still works and its data is kept; take "write" out of here to bring it back.
   const HIDDEN = new Set(["write"]);
-  const DESKTOP_ORDER = ["today", "book", "write", "news", "listen", "ai", "watch"].filter(id => !HIDDEN.has(id));
-  const PHONE_ORDER = ["book", "write", "news", "today", "listen", "ai", "watch"].filter(id => !HIDDEN.has(id));
+  const DESKTOP_ORDER = ["today", "book", "write", "news", "listen", "watch"].filter(id => !HIDDEN.has(id));
+  const PHONE_ORDER = ["book", "write", "news", "today", "listen", "watch"].filter(id => !HIDDEN.has(id));
 
   function currentSection() {
     const page = location.pathname.split("/").pop();
@@ -135,7 +134,6 @@
     if (page === "today.html" || page === "index.html" || page === "") return "today";
     if (page === "writing.html") return "write";
     if (page === "news.html") return "news";
-    if (page === "ai.html") return "ai";
     if (page === "listen.html") return "listen";
     return "watch";
   }

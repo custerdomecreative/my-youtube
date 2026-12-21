@@ -14,8 +14,7 @@
 
   // Re-read shared state each time, in case the Watch list changed it.
   const getWatched = () => new Set(load(KEYS.watched, []));
-  // AI-section videos (from AI channels shown here) use the AI Watch Later list.
-  const laterKey = v => (v && v.section === "ai") ? "ai-later-v1" : KEYS.later;
+  const laterKey = () => KEYS.later;
   const getLater = v => load(laterKey(v), []);
 
   function when(iso) {

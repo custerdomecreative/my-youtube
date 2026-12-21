@@ -1,22 +1,22 @@
 # The Margin
 
 A private, newspaper-style app for my own reading and watching: a **Today** front
-page, a **Commonplace Book** of highlights, **News**, an **AI** desk and **Watch**.
+page, a **Commonplace Book** of highlights, **News**, **Podcasts & Newsletters** and **Watch**.
 No algorithm, no recommendations, nothing endless. It's a static site (`site/`)
 published with GitHub Pages, and it opens on Today.
 
 | Section | Page | What it is |
 | --- | --- | --- |
-| Today | `index.html` | The front page: a highlight to start the day, From your library, Now reading, today's paper, the AI desk, your watch list. Built on this device from the other sections' data. |
+| Today | `index.html` | The front page: a highlight to start the day, From your library, Now reading, today's paper, podcasts and newsletters, your watch list. Built on this device from the other sections' data. |
 | Commonplace Book | `commonplace.html` | Highlights and review (private, see below). On the phone tab bar it's "Book". |
 | Writing | `writing.html` | Fiction: stories with drafts that save as you type, story notes (characters, places, world), editor's notes from Claude (it comments, never writes your prose), saved versions, an Ideas inbox (typed, a Commonplace highlight's **Story idea** button, or text shared to Save quote starting "Story idea") and Progress (words and writing days per week up to the end-of-March review). Private, synced to `writing/` in the state repository. On the phone tab bar it's "Write". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
 | Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
-| AI | `ai.html` | One desk with two tabs: News and Videos. |
 | Watch | `watch.html` | The watch list, with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. |
 
-Old links still work: `./?s=ai`, `news.html?s=ai` and `watch.html?s=ai` go to the AI
-desk, `channels.html` goes to the Channels tab, and `today.html` goes to Today.
+Old links still work: `channels.html` goes to the Channels tab and `today.html` goes to Today.
+The AI desk was removed in December 2026 (its channels, AI Explained and Dwarkesh Patel, are in
+Watch now); `ai.html` and the old `?s=ai` links open Watch or Today instead.
 
 ## How it works
 
@@ -73,20 +73,13 @@ page where the site allows it (not NYT).
 48 hours). The front page shows the newest unplayed episode of each show and an
 unread issue from the last week.
 
-## AI desk
+## AI news (Kindle only)
 
-`ai.html` has three tabs, from its own lists:
-
-- **News** and **Videos**: `ai-feeds.json` lists the news feeds and `ai-channels.json`
-  the YouTube channels (same formats as `feeds.json` and `channels.json`). The
-  update job fetches them on the same schedule (videos every 30 minutes, news
-  about every 2 hours) with `scripts/fetch_feeds.py ai` and `scripts/fetch_news.py ai`,
-  which write `ai-videos.json`, `ai-news.enc.json` and `ai-status.json`. AI news is
-  encrypted with the same `NEWS_PASSWORD`, so an unlocked device can read both.
-
-Watched and read ticks are shared with Watch and News; Watch Later, Read Later,
-Playing and Favourites for AI items are kept separately. AI channels aren't in the
-Channels tab.
+The app has no AI section any more. `ai-feeds.json` still lists AI newsletters for the Kindle
+editions: `scripts/fetch_news.py ai` writes `ai-news.enc.json` (encrypted with `NEWS_PASSWORD`),
+which the morning paper's "From the AI desk" section reads, and the Saturday AI digest reads the
+feeds directly. Stories saved to the old AI Read later list still go into the next paper, and
+videos on the old AI Watch later list move into the Watch list the next time Watch is opened.
 
 ## Update now button
 
