@@ -261,6 +261,42 @@
     box.replaceChildren(...blocks);
   }
 
+  // ---------- Games of the day (centre column, under Today's review) ----------
+  // A game from his Backloggd to-play lists (a new one each day, round the whole list before any comes back) and
+  // a game released on this day at least 10 years ago.
+  function art(href, src, title) {
+    const ph = () => el("div", { class: "ph", text: title });
+    return el("a", { class: "art", href, target: "_blank", rel: "noopener", "aria-hidden": "true", tabindex: "-1" },
+      src ? el("img", { src, alt: "", loading: "lazy", onerror() { this.replaceWith(ph()); } }) : ph());
+  }
+  function renderGamesFeature() {
+    const box = $("gfeature");
+    if (!window.GM) return;
+    const day = CP.todayStr(), blocks = [];
+    const g = GM.spotlight(day);
+    if (g) blocks.push(el("article", { class: "gf" }, art(g.url, g.cover, g.title),
+      el("div", {}, kicker("From your backlog", "accent"),
+        el("h2", {}, el("a", { href: g.url, target: "_blank", rel: "noopener", text: g.title })),
+        el("div", { class: "meta", text: [g.year, g.list, hours(g)].filter(Boolean).join(" · ") }),
+        g.why && el("p", { class: "why", text: g.why }),
+        el("div", { class: "more" }, el("a", { href: g.url, target: "_blank", rel: "noopener", text: "On Backloggd ↗" })))));
+    const otd = GM.onThisDay(day);
+    if (otd && otd.game) {
+      const o = otd.game, link = "https://en.wikipedia.org/wiki/" + encodeURIComponent(o.wiki);
+      const years = Number(day.slice(0, 4)) - o.year;
+      blocks.push(el("article", { class: "gf" }, art(link, o.image, o.title),
+        el("div", {}, kicker("On this day", "accent"),
+          el("h2", {}, el("a", { href: link, target: "_blank", rel: "noopener", text: o.title })),
+          el("div", { class: "meta", text: `Released ${o.place ? `in ${o.place} ` : ""}${years} years ago today, ${new Date(day + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" })} ${o.year}` }),
+          o.summary && el("p", { class: "sum", text: o.summary }),
+          otd.also.length ? el("div", { class: "also" }, "Also on this day: ", ...otd.also.flatMap((a, i) => [i ? " · " : "",
+            el("a", { href: "https://en.wikipedia.org/wiki/" + encodeURIComponent(a.wiki), target: "_blank", rel: "noopener", text: a.title }), ` (${a.year})`])) : null,
+          el("div", { class: "more" }, el("a", { href: link, target: "_blank", rel: "noopener", text: "On Wikipedia ↗" })))));
+    } else if (!otd) GM.loadOnThisDay(day).then(o => { if (o && o.game) renderGamesFeature(); });
+    box.replaceChildren(...blocks);
+    box.hidden = !blocks.length;
+  }
+
   // ---------- New in games: the newest games video and games podcast episode ----------
   let gamesVideos = null, gamePods = null;
   function renderGamesRow() {
@@ -345,7 +381,7 @@
   }
 
   // ---------- go ----------
-  function renderAll() { renderCommonplace(); renderNews(); renderGamesNews(); renderPlaying(); renderListen(); renderGamesRow(); renderWatch(); }
+  function renderAll() { renderCommonplace(); renderNews(); renderGamesNews(); renderPlaying(); renderGamesFeature(); renderListen(); renderGamesRow(); renderWatch(); }
   renderAll();
 
   CP.onChange(() => { clearTimeout(renderAll.t); renderAll.t = setTimeout(renderCommonplace, 200); });
@@ -357,7 +393,7 @@
   loadStories("games-").then(d => { gamesNews = d; renderGamesNews(); });
   loadStories("gamepods-").then(d => { gamePods = d; renderGamesRow(); });
   DataCache.load("games-videos.json").then(d => { gamesVideos = d.videos || []; renderGamesRow(); }).catch(() => {});
-  if (window.GM) { GM.onChange(renderPlaying); GM.loadPlaying().then(renderPlaying); GM.loadUpNext(); GM.sync(); }
+  if (window.GM) { GM.onChange(() => { renderPlaying(); renderGamesFeature(); }); GM.loadPlaying().then(renderPlaying); GM.loadUpNext(); GM.loadBacklog(); GM.sync(); }
   DataCache.load("videos.json")
     .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
 

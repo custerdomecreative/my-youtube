@@ -61,6 +61,20 @@ jobs:
         # Claude task that reads it through the Backloggd connector on Aaron's Mac (Backloggd turns GitHub's
         # servers away with a bot check, so this job doesn't fetch it itself).
         run: cp playing.json site/playing.json
+      - name: Month for On this day
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - name: Restore On this day
+        uses: actions/cache@v4
+        with:
+          path: site/onthisday
+          key: onthisday-v1-${{ steps.month.outputs.month }}
+      - name: On this day in games
+        # Release dates of games on each day of the year, from Wikidata (scripts/build_onthisday.py, about two
+        # minutes). Built once a month and kept in the cache between runs; if Wikidata is down, Today just
+        # leaves the On this day spot out.
+        run: |
+          [ -f site/onthisday/12.json ] || python3 scripts/build_onthisday.py || echo "::warning::On this day build failed"
       - name: Search key
         # Restricted to this site and YouTube searches, so it's meant to be public.
         env:

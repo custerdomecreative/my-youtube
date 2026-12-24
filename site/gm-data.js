@@ -12,6 +12,9 @@
 //   games/journal.json    { id: entry } merged per entry by time (t); a deletion is an entry with deleted: true
 //   games/upnext.json     the Backloggd "Up Next" list (private there, so kept in the private repo), written
 //                         weekly by the scheduled Claude task: { updated, games: [{ slug, title, cover, url, hoursToFinish, averageHours }] }
+//   games/backlog.json    his Backloggd to-play lists, for the Backlog spotlight on Today, written by the same task:
+//                         { updated, lists: [{ name, games: [{ slug, title, cover, url, year, hoursToFinish, averageHours, why }] }] }
+//                         (why: one line Claude wrote on why it's worth playing)
 //
 // An entry: { id, at, game: slug | null, title, cover, raw, text, tidied, src: "voice" | "typed", t, deleted }
 (function (root, factory) {
@@ -21,9 +24,9 @@
 })(this, function () {
   "use strict";
   const STATE_REPO = "custerdomecreative/my-youtube-state";
-  const ROOT = "games", JOURNAL = "games/journal.json", INBOX = "games/inbox", UPNEXT = "games/upnext.json";
+  const ROOT = "games", JOURNAL = "games/journal.json", INBOX = "games/inbox", UPNEXT = "games/upnext.json", BACKLOG = "games/backlog.json";
   const TOKEN_KEY = "gh-token-v1", AI_KEY = "cp-anthropic-key-v1";
-  const LS = { journal: "gm-journal-v1", sha: "gm-journal-sha-v1", dirty: "gm-journal-dirty-v1", playing: "gm-playing-v1", upnext: "gm-upnext-v1" };
+  const LS = { journal: "gm-journal-v1", sha: "gm-journal-sha-v1", dirty: "gm-journal-dirty-v1", playing: "gm-playing-v1", upnext: "gm-upnext-v1", backlog: "gm-backlog-v1", otd: "gm-otd-v1" };
   const MODEL = "claude-haiku-5-5";   // tidying a few spoken sentences: the cheap model is plenty
 
   // ---------- pure helpers (tested in tests/gm-data.test.js) ----------
@@ -100,7 +103,31 @@
     return list[(h >>> 0) % list.length];
   }
 
-  const pure = { mergeRecords, parseInboxName, inboxId, nameKeys, guessGame, entriesFor, gamesWithNotes, dailyNote };
+  // ---------- Backlog spotlight ----------
+  // One game a day from the to-play lists in games/backlog.json, the same on every device. The games are put in a
+  // fixed shuffled order (by a hash of their slug) and the day steps through it, so nothing comes round again until
+  // every game has had its day. Games already being played or on Up Next are left out.
+  const mix = str => {
+    let h = 2166136261;
+    for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+    return h >>> 0;
+  };
+  function backlogPick(backlog, day, exclude) {
+    const skip = new Set(exclude || []), seen = new Set(), all = [];
+    for (const list of (backlog && backlog.lists) || []) {
+      for (const g of list.games || []) {
+        if (!g || !g.slug || skip.has(g.slug) || seen.has(g.slug)) continue;
+        seen.add(g.slug); all.push({ ...g, list: list.name });
+      }
+    }
+    if (!all.length) return null;
+    all.sort((a, b) => mix("backlog:" + a.slug) - mix("backlog:" + b.slug) || (a.slug < b.slug ? -1 : 1));
+    const n = Math.floor(Date.parse(day + "T12:00:00Z") / 86400000);
+    return all[((n % all.length) + all.length) % all.length];
+  }
+
+  const pure = { mergeRecords, parseInboxName, inboxId, nameKeys, guessGame, entriesFor, gamesWithNotes, dailyNote, backlogPick };
   if (typeof window === "undefined") return pure;
 
   // ---------- browser part ----------
@@ -137,6 +164,44 @@
       if (res.ok) { const d = JSON.parse(await res.text()); if (d && Array.isArray(d.games) && !same(d, upnext)) { upnext = d; lsSet(LS.upnext, d); emit(); } }
     } catch (e) { /* keep the copy on this device */ }
     return upnext;
+  }
+
+  // ---------- Backlog spotlight (from the private repo) ----------
+  let backlog = lsGet(LS.backlog, null);
+  async function loadBacklog() {
+    if (!token()) return backlog;
+    try {
+      const res = await gh(BACKLOG, {}, true);
+      if (res.ok) { const d = JSON.parse(await res.text()); if (d && Array.isArray(d.lists) && !same(d, backlog)) { backlog = d; lsSet(LS.backlog, d); emit(); } }
+    } catch (e) { /* keep the copy on this device */ }
+    return backlog;
+  }
+  const spotlight = day => backlogPick(backlog, day, [...((playing && playing.games) || []), ...((upnext && upnext.games) || [])].map(g => g.slug));
+
+  // ---------- On this day (onthisday/MM.json, built from Wikidata; summary and picture from Wikipedia) ----------
+  // The day's game is the best known one released on this date at least 10 years ago. Kept on the device for the day.
+  let otd = lsGet(LS.otd, null), otdLoading = null;
+  function loadOnThisDay(day) {
+    if (otd && otd.day === day) return Promise.resolve(otd);
+    if (!otdLoading) otdLoading = fetchOnThisDay(day).finally(() => { otdLoading = null; });
+    return otdLoading;
+  }
+  async function fetchOnThisDay(day) {
+    try {
+      const [y, m, d] = day.split("-").map(Number);
+      const month = window.DataCache ? await DataCache.load(`onthisday/${String(m).padStart(2, "0")}.json`)
+        : await fetch(`onthisday/${String(m).padStart(2, "0")}.json`).then(r => r.json());
+      const games = ((month && month[String(d)]) || []).filter(g => g.year <= y - 10);
+      if (!games.length) { otd = { day, game: null, also: [] }; lsSet(LS.otd, otd); return otd; }
+      const game = { ...games[0] };
+      try {
+        const r = await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(game.wiki));
+        if (r.ok) { const j = await r.json(); game.summary = j.extract || ""; game.image = (j.thumbnail && j.thumbnail.source) || ""; }
+      } catch (e) { /* the title alone will do */ }
+      otd = { day, game, also: games.slice(1, 4) };
+      lsSet(LS.otd, otd); emit();
+    } catch (e) { /* nothing today */ }
+    return otd;
   }
 
   // ---------- the journal ----------
@@ -308,7 +373,7 @@ Call record_notes once with every note's index. If you can't use the tool, reply
     sync, loadPlaying, onChange: f => { listeners.add(f); return () => listeners.delete(f); },
     getStatus: () => status, hasToken: () => !!token(), hasKey: () => !!aiKey(),
     playing: () => (playing && playing.games) || [], playingInfo: () => playing,
-    loadUpNext, upNext: () => (upnext && upnext.games) || [], noteOfTheDay: day => dailyNote(journal, day),
+    loadUpNext, upNext: () => (upnext && upnext.games) || [], loadBacklog, spotlight, loadOnThisDay, onThisDay: day => (otd && otd.day === day ? otd : null), noteOfTheDay: day => dailyNote(journal, day),
     entries: slug => entriesFor(journal, slug), unfiled: () => entriesFor(journal, null), games: () => gamesWithNotes(journal),
     latest: slug => entriesFor(journal, slug)[0] || null, get: id => journal[id],
     addTyped, setText, setGame, remove, restore,
