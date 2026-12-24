@@ -64,12 +64,14 @@
   .wl-cut { color: var(--accent); font-weight: 700; }
   .wl-when { font-weight: 700; font-size: 15px; }
   .wl-text .sub { margin-top: 2px; }
-  .wl-offer { white-space: nowrap; }
-  .wl-link { background: none; border: 0; padding: 8px 0 4px; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .wl-offer a, .wl-offer .wl-cut { white-space: nowrap; }
+  /* Text links with room for a thumb. */
+  .wl-text h3 a, .wl-price a, .wl-offer a, .col-shops > a { display: inline-block; padding-block: 6px; }
+  .wl-text h3 a { padding-block: 5px; }
+  .wl-link { background: none; border: 0; min-height: 40px; padding: 8px 0; font: inherit; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .wl-target { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
   .wl-target input { width: 84px; font: inherit; font-size: 16px; padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--r, 6px); background: var(--surface); color: var(--ink); }
   .wl-target input[aria-invalid] { border-color: var(--danger); }
-  .wl-target .wl-link { padding: 4px 0; }
   @media (max-width: 480px) {      /* six tabs on a phone: closer together, and scrolling sideways if they still don't fit */
     html #desk { overflow-x: auto; scrollbar-width: none; }
     html #desk a { padding: 7px 4px; font-size: 13px; }
@@ -173,6 +175,8 @@
 </div>
 
 <script src="news-core.js"></script>
+<script src="reader.js"></script>
+<script src="tabs.js"></script>
 <script src="player.js"></script>
 <script src="gm-data.js"></script>
 <script src="pr-data.js"></script>
@@ -195,12 +199,9 @@
       if (a.dataset.tab === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
   }
-  document.querySelectorAll("#desk a").forEach(a => a.addEventListener("click", e => {
-    e.preventDefault();
-    showTab(a.dataset.tab);
-    history.replaceState(null, "", location.pathname + location.search + `#${a.dataset.tab}`);
-  }));
-  showTab(params.get("v") ? "videos" : params.get("story") ? "news" : TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "playing");
+  const tabFromUrl = () => { const q = new URLSearchParams(location.search); return q.get("v") ? "videos" : q.get("story") ? "news" : TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "playing"; };
+  Tabs.wire({ links: document.querySelectorAll("#desk a"), nameOf: a => a.dataset.tab, urlOf: name => `#${name}`, show: showTab, fromUrl: tabFromUrl });
+  showTab(tabFromUrl());
 
   // ---------- Playing ----------
   const fmtDay = iso => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -316,6 +317,7 @@
     read: new Set(load(NK.read, [])),
     later: load(NK.later, []),
     save() { store(NK.read, [...this.read]); store(NK.later, this.later); },
+    list: () => nInView(nView),
     changed(s, paint) { if (nBelongs(s)) { paint(); nCounts(); } else nRender(); },
   };
   let nView = "new", stories = [], encrypted = null, newsReady = false;
@@ -391,8 +393,8 @@
     nRender();
     openStory();
   }
-  // A story links here as games.html?story=<id>. The address keeps ?story= until the story is open,
-  // because a sync or update can reload the page first and would lose it.
+  // A story links here as games.html?story=<id>. The address keeps ?story= while it's open (reader.js), so a
+  // reload opens it again.
   function openStory() {
     const id = params.get("story");
     if (!id) return;
@@ -403,16 +405,15 @@
       if (node) break;
       nSetView(name); nRender(); node = find();
     }
-    clearParam("story");
-    if (!node) return;
-    node.scrollIntoView();
-    const btn = node.querySelector(".story-actions > :first-child");
-    if (btn && btn.tagName === "BUTTON") btn.click();
+    const story = [...stories, ...ns.later].find(s => s.id === id), readable = story && story.text;
+    clearParam(readable ? "" : "story", "news");
+    if (node) node.scrollIntoView({ block: "center" });
+    if (readable) Reader.open(story, ns, { linked: true });
   }
-  function clearParam(name) {
+  function clearParam(name, tabName) {   // and say which tab it was on, now the parameter doesn't
     const u = new URL(location.href);
     u.searchParams.delete(name);
-    history.replaceState(null, "", u.pathname + u.search + u.hash);
+    history.replaceState(history.state, "", `${u.pathname}${u.search}#${tabName}`);
   }
   (async () => {
     try {
@@ -607,7 +608,7 @@
       if (node) break;
       vSetView(name); vRender(); node = find();
     }
-    clearParam("v");
+    clearParam("v", "videos");
     if (!node) return;
     node.scrollIntoView({ block: "center" });
     const play = node.querySelector(".player > button");
@@ -654,7 +655,7 @@
   function refreshFromStorage() {
     ns.read = new Set(load(NK.read, [])); ns.later = load(NK.later, []);
     watched = new Set(load(VK.watched, [])); vLater = load(VK.later, []);
-    if (newsReady) { if (document.querySelector("#nlist .reader")) nCounts(); else nRender(); }
+    if (newsReady) { if (Reader.isOpen()) nCounts(); else nRender(); }
     renderPods();
     if (videosReady) { if (document.querySelector(".player iframe, .pseudo-fs")) vCounts(); else vRender(); }
   }

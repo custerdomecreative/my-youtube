@@ -58,7 +58,11 @@
     main.append((views[route.name] || reviewView)(route));
   }
   document.querySelectorAll("#views .tab").forEach(b => b.addEventListener("click", () => { if (location.hash === "#" + b.dataset.view) render(); else go(b.dataset.view); }));
-  window.addEventListener("hashchange", render);
+  window.addEventListener("hashchange", () => {
+    render();
+    // Somewhere new opens at the top; Back and Forward keep the browser's own place.
+    if (!(history.state && history.state.seen)) { history.replaceState({ seen: true }, ""); window.scrollTo(0, 0); }
+  });
 
   // New data arrived (a sync, a cover): redraw the list views, but never while typing or mid-review.
   let redrawTimer = null;
