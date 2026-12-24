@@ -2,15 +2,17 @@ name: Update watch list
 
 on:
   schedule:
-    # Every 30 minutes from 06:17 to 22:47 UTC: about 6am-11pm Irish winter
-    # time (7am-midnight in summer). No overnight runs.
-    - cron: "17,47 6-22 * * *"
+    # About every 30 minutes, 6am-11pm Irish winter time (7am-midnight in summer). GitHub starts only some of a
+    # schedule's runs (in Dec 2026, about 3 a day of 34), so it's asked every 10 minutes and the "due" job
+    # below drops the ones that come too soon after the last update.
+    - cron: "3,13,23,33,43,53 6-22 * * *"
   workflow_dispatch:   # lets you run it by hand from the Actions tab
   push:
     branches: [main]
 
 permissions:
   contents: read
+  actions: read      # for "due": when the last update was
   pages: write
   id-token: write
 
@@ -21,11 +23,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  due:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - id: check
+        # Only scheduled runs are ever dropped, and only when an update finished in the last 25 minutes.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          go=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=github-pages&per_page=1" -q '.artifacts[0].created_at // empty' || true)
+            if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 1500 ]; then go=false; fi
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"; echo "go=$go"
+
   test:
+    needs: due
+    if: needs.due.outputs.go == 'true'
     # Runs beside the build. Nothing is published if a test fails; the site stays on the last good version.
     uses: ./.github/workflows/test.yml
 
   build:
+    needs: due
+    if: needs.due.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +73,7 @@ jobs:
         run: |
           python scripts/fetch_feeds.py & videos=$!
           python scripts/fetch_feeds.py games & games_videos=$!
-          pip install --quiet feedparser trafilatura cryptography requests curl_cffi || echo "::warning::pip install failed"
+          pip install --quiet -r scripts/requirements.txt || echo "::warning::pip install failed"
           python scripts/fetch_catalog.py & catalog=$!
           python scripts/fetch_news.py & news=$!
           python scripts/fetch_news.py games & games_news=$!

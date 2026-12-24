@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Which sites the pages may talk to, so nothing slipped into a page could send the keys kept on this device anywhere else.
+     A new service needs adding to connect-src on every page (tests/pages.test.js checks they match). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://api.anthropic.com https://www.googleapis.com https://en.wikipedia.org https://openlibrary.org; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="build" content="__BUILD__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Games · The Margin</title>
@@ -288,9 +291,8 @@
     if (earlier.length) out.push(el("h2", { className: "section-label", textContent: "Earlier games" }), ...earlier.map(g => gameBlock(g, false)));
     const st = GM.getStatus();
     const hints = [];
-    if (!GM.hasToken()) hints.push("Sync isn't set up on this device, so notes stay here until it is (set it up in Watch).");
-    else if (!GM.hasKey()) hints.push("Voice notes are kept as spoken until this device has your Anthropic key (add it in the Commonplace Book), then Claude tidies them.");
-    hints.push("Voice notes: a “Game note” Shortcut that saves your dictation to games/inbox/ in my-youtube-state (a copy of your Voice note Shortcut with that folder) files them here.");
+    if (!GM.hasToken()) hints.push("Sync isn't set up on this device, so notes stay here until it is (set it up in Settings, in the Menu).");
+    else if (!GM.hasKey()) hints.push("Voice notes are kept as spoken until this device has your Anthropic key (add it in Settings), then Claude tidies them.");
     out.push(el("p", { className: "hint", textContent: [st.text && !["synced", "setup", "idle"].includes(st.state) ? st.text : "", ...hints].filter(Boolean).join(" ") }));
     $("plist").replaceChildren(...out);
     $("pwarn").hidden = !(info && info.error);

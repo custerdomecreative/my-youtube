@@ -170,7 +170,7 @@
     if (force !== true && drawn === openForms() && box.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) && at.closest("form")) return;   // don't take the keyboard away mid-word
     inUse.clear(); drawn = openForms();
     if (!COL.hasList() && !adding) {
-      const [head, text] = !COL.hasToken() ? ["Sync isn't set up on this device.", "Set it up in Watch and your list shows up here."]
+      const [head, text] = !COL.hasToken() ? ["Sync isn't set up on this device.", "Set it up in Settings (in the Menu) and your list shows up here."]
         : COL.isLoaded() ? ["Nothing on the list yet.", COL.problem() || "Add the first game you want for the shelf."] : ["Loading…", ""];
       return void box.replaceChildren(node("div", { className: "empty" }, node("strong", {}, head), text), ...(COL.hasToken() && COL.isLoaded() ? [button("Add a game", "tick", () => { adding = true; render(true); })] : []));
     }
