@@ -110,7 +110,8 @@ first time the Games desk opens.
 ### Prices (`site/prices.js`, `site/pr-data.js`)
 
 The *Game prices* workflow (`prices.yml`, once a day, or run it by hand from Actions) runs
-`scripts/prices.py`, which checks Steam, the PlayStation Store and the Nintendo eShop. Its
+`scripts/prices.py`, which checks Steam, Fanatical, the PlayStation Store and the Nintendo eShop. Fanatical's prices
+come through IsThereAnyDeal and need its free API key in the `ITAD_KEY` secret. Its
 files are in `games/` in the private state repository:
 
 - `pricelist.json`: the games, copied from Backloggd by the weekly Claude task, with pins

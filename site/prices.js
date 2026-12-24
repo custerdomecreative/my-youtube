@@ -83,7 +83,8 @@
     const p = PW.prices();
     if (!p) return null;
     const down = Object.entries(p.stores || {}).filter(([, s]) => !s.ok).map(([k, s]) => `${PW.STORES[k]} couldn't be checked${s.at ? `, so its prices are from ${shortDay(s.at)}` : " yet"}.`);
-    return node("p", { className: "hint" }, `Irish prices, checked ${p.checked === PW.today() ? "today" : shortDay(p.checked)}. ${down.join(" ")}`);
+    return node("p", { className: "hint" }, `Irish prices, checked ${p.checked === PW.today() ? "today" : shortDay(p.checked)}. ${down.join(" ")}`,
+      (p.stores || {}).fanatical ? [" Fanatical sells Steam keys; its prices come from ", link("https://isthereanydeal.com/", "IsThereAnyDeal"), "."] : null);
   }
   function render() {
     if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && editing) return;   // don't wipe a price being typed
@@ -95,7 +96,7 @@
     const games = PW.games(onlyStore).filter(x => !onlyList || (x.lists || []).includes(onlyList));
     const g = PW.groups(games, sort), deal = PW.deal(games), dated = g.coming.filter(x => PW.isDay(x.release.date));
     const bar = node("div", { className: "toolbar wl-bar" },
-      picker("Store", onlyStore, [["", "All stores"], ...Object.entries(PW.STORES)], v => { onlyStore = v; store(K.store, v); render(); }),
+      picker("Store", onlyStore, [["", "All stores"], ...Object.entries(PW.STORES).filter(([s]) => s === onlyStore || ((PW.prices() || {}).stores || {})[s])], v => { onlyStore = v; store(K.store, v); render(); }),
       picker("List", onlyList, [["", "Both lists"], ["modern", "Modern"], ["classics", "Classics"]], v => { onlyList = v; store(K.list, v); render(); }),
       picker("Order", sort, [["cut", "Discount"], ["price", "Cheapest"], ["title", "A to Z"]], v => { sort = v; store(K.sort, v); render(); }));
     const fold = (cls, title, list) => {
