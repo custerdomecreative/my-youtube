@@ -23,6 +23,11 @@ assert.deepStrictEqual([by.a.best.price, by.a.hit, by.a.online.price], [2800, tr
 assert.deepStrictEqual([by.b.best, by.b.links[0].stock, by.b.online], [null, false, null]);     // out of stock isn't a price to buy at; the new BioShock isn't his
 assert.deepStrictEqual([by.c.online.price, by.c.online.label], [1399, "Switch"]);
 
+// A shop that was searched for the game: its own link, and the postage counts towards his price.
+const post = COL.view({ a: { ...games.a, price: 3500 } }, { games: { a: { shops: { enter: { price: 3000, delivery: 875, url: "e", stock: true } } } } }, [])[0];
+assert.deepStrictEqual([post.best.label, post.best.url, post.hit, post.links.length], ["Gameshop Enter", "e", false, 2]);
+assert.deepStrictEqual([COL.looked(games.a, { games: { a: { key: "Bloodborne|PS4" } } }), COL.looked(games.a, { games: { a: {} } })], [true, false]);
+
 const g = COL.groups(list);
 assert.deepStrictEqual(g.hit.map(x => x.id), ["a"]);
 assert.deepStrictEqual(g.trying.map(x => x.id), ["f"]);

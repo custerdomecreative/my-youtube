@@ -35,6 +35,7 @@
     amazon: { name: "Amazon", host: "amazon.ie", search: "https://www.amazon.ie/s?k=", fresh: true },
     currys: { name: "Currys", host: "currys.ie", search: "https://www.currys.ie/search?q=", fresh: true },
     fangamer: { name: "Fangamer", host: "fangamer.eu", search: "https://www.fangamer.eu/search?q=", fresh: true },
+    enter: { name: "Gameshop Enter", host: "gameshopenter.com" },      // Nintendo and some PlayStation, posted from the Netherlands
     ebay: { name: "eBay", host: "ebay.ie", search: "https://www.ebay.ie/sch/i.html?_nkw=" },
   };
 
@@ -58,7 +59,9 @@
     const fresh = !(g.platforms || []).length || g.platforms.some(p => NEW.has(p));
     const have = new Set((g.links || []).map(u => (shopOf(u) || {}).key));
     const q = encodeURIComponent([g.title, (g.platforms || [])[0]].filter(Boolean).join(" "));
-    return Object.entries(SHOPS).filter(([k, s]) => (fresh || !s.fresh) && !have.has(k)).map(([, s]) => ({ name: s.name, url: s.search + q }));
+    // PlayStation's own store can't be searched automatically, so its digital price is a tap away instead.
+    const ps = (g.platforms || []).some(p => p === "PS5" || p === "PS4") ? [{ name: "PlayStation Store", url: "https://store.playstation.com/en-ie/search/" + encodeURIComponent(g.title) }] : [];
+    return Object.entries(SHOPS).filter(([k, s]) => s.search && (fresh || !s.fresh) && !have.has(k)).map(([, s]) => ({ name: s.name, url: s.search + q })).concat(ps);
   }
 
   // Every game with what it costs today. digitalGames: PW.games(), his to-play lists with their digital prices.
@@ -71,12 +74,18 @@
         const shop = shopOf(url) || { key: "", name: "Shop" }, o = (p.shops || {})[shop.key];
         return { url, shop: shop.key, label: shop.name, ...(o && o.price != null ? { price: o.price, stock: o.stock !== false, at: o.at } : {}) };
       });
-      const best = links.filter(l => l.price != null && l.stock).sort((a, b) => a.price - b.price)[0] || null;
+      // Shops that were searched for it have their own page for it; what it costs is the price with the postage.
+      const linked = new Set(links.map(l => l.shop));
+      for (const [k, o] of Object.entries(p.shops || {})) {
+        if (o.url && o.price != null && !linked.has(k)) links.push({ url: o.url, shop: k, label: (SHOPS[k] || {}).name || k, price: o.price, delivery: o.delivery || 0, detail: o.detail || "", stock: o.stock !== false, at: o.at });
+      }
+      const total = l => l.price + (l.delivery || 0);
+      const best = links.filter(l => l.price != null && l.stock).sort((a, b) => total(a) - total(b))[0] || null;
       const listed = g.slug === false ? null : bySlug.get(g.slug) || byName.get(norm(g.title));
       const offers = [...((listed && listed.offers) || []), ...Object.entries(p.digital || {}).filter(([, o]) => o.price != null)
-        .map(([store, o]) => ({ store, label: { steam: "Steam", ps: "PlayStation", nintendo: "Switch" }[store] || store, ...o,
+        .map(([store, o]) => ({ store, label: { steam: "Steam", fanatical: "Fanatical", ps: "PlayStation", nintendo: "Switch" }[store] || store, ...o,
           as: o.edition || (g.find && g.find[store] && norm(g.find[store]) !== norm(g.title)) ? o.name : "" }))].sort((a, b) => a.price - b.price);
-      return { ...g, links, best, online: offers[0] || null, hit: !!best && g.price != null && best.price <= g.price };
+      return { ...g, links, best, online: offers[0] || null, hit: !!best && g.price != null && total(best) <= g.price };
     });
   }
   // The tab's sections, in order. A game in stock at his price comes first; one he's trying digitally waits for his verdict.
@@ -96,6 +105,9 @@
     return out;
   }
   const spent = shelf => shelf.reduce((sum, g) => sum + (g.got.paid || 0), 0);
+  // What the prices were looked up for; the same as key() in scripts/collecting.py.
+  const keyOf = g => [g.title, ...(g.platforms || [])].join("|");
+  const looked = (g, prices) => (((prices && prices.games) || {})[g.id] || {}).key === keyOf(g);
   // Wikipedia's answer to a search -> the video games in it, best match first: [{ title, wiki, about, cover }]
   function wikiGames(data) {
     return ((data && data.query && data.query.pages) || []).filter(p => /\bgame\b/i.test(p.description || "") && !/series|franchise|character/i.test(p.description))
@@ -103,7 +115,7 @@
       .map(p => ({ title: p.title.replace(/ \((?:\d{4} )?(?:video )?game\)$/, ""), wiki: p.title, about: p.description, cover: (p.thumbnail && p.thumbnail.source) || "" }));
   }
 
-  const pure = { PRIORITIES, PLATFORMS, SHOPS, merge, norm, shopOf, isLink, searches, view, groups, spent, wikiGames };
+  const pure = { PRIORITIES, PLATFORMS, SHOPS, merge, norm, shopOf, isLink, searches, view, groups, spent, keyOf, looked, wikiGames };
   if (typeof window === "undefined") return pure;
 
   // ---------- browser part ----------
@@ -170,6 +182,32 @@
     return id;
   }
 
+  // Look up a new game's prices now: save the list, have GitHub run collecting.yml, and wait for its answer (about a
+  // minute). The token is the Update button's. If it can't be done, the daily check finds them.
+  const checking = new Map();      // id -> "looking" | "later" | "done"
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  async function check(id) {
+    const g = games && games[id];
+    if (!g || !token() || checking.get(id) === "looking" || looked(g, prices)) return;
+    const say = s => { checking.set(id, s); emit(); };
+    say("looking");
+    try {
+      clearTimeout(timer);
+      await (saving = saving.then(save));
+      const res = await fetch("https://api.github.com/repos/custerdomecreative/my-youtube/actions/workflows/collecting.yml/dispatches", { method: "POST",
+        headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ ref: "main", inputs: { new: "true" } }) });
+      if (!res.ok) throw new Error(String(res.status));
+      for (const until = Date.now() + 5 * 60000; Date.now() < until;) {
+        await sleep(8000);
+        const p = await read(FILES.prices).catch(() => null);
+        if (!p) continue;
+        lsSet(LS.prices, prices = p.data);
+        if (!games[id] || games[id].deleted || looked(games[id], prices)) return say("done");
+      }
+    } catch (e) { saving = Promise.resolve(); if (dirty) queueSave(); }
+    say("later");
+  }
+
   // Covers and search come from Wikipedia, whose main picture for a game is its box art. It's rarely freely
   // licensed, so Wikipedia only names it when asked for pictures under any licence.
   const wiki = params => fetch("https://en.wikipedia.org/w/api.php?" + new URLSearchParams({ action: "query", prop: "pageimages|description", piprop: "thumbnail",
@@ -191,7 +229,7 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
   return {
-    ...pure, load, put, add, find, today, onChange: f => { listeners.add(f); return () => listeners.delete(f); },
+    ...pure, load, put, add, find, check, checking: id => checking.get(id) || "", today, onChange: f => { listeners.add(f); return () => listeners.delete(f); },
     games: digital => view(games, prices, digital), prices: () => prices, hasList: () => !!games && Object.keys(games).length > 0,
     isLoaded: () => loaded, hasToken: () => !!token(), problem: () => problem,
   };

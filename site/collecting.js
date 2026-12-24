@@ -5,7 +5,7 @@
   if (!box || !window.COL) return;
   const { load, store } = NewsCore;
   const K = { platform: "col-platform-v1" };
-  let platform = load(K.platform, ""), editing = null, justGot = null, adding = false, undo = null, undoTimer = null;
+  let platform = load(K.platform, ""), editing = null, fresh = null, justGot = null, adding = false, undo = null, undoTimer = null;
   const shops = new Set();      // games whose other shops are showing
   const node = (tag, props, ...kids) => el(tag, props || {}, kids.flat().filter(k => k != null && k !== false && k !== "").map(k => (typeof k === "string" ? document.createTextNode(k) : k)));
   const link = (href, text, cls = "") => node("a", { href, target: "_blank", rel: "noopener", className: cls }, text);
@@ -41,10 +41,12 @@
     const now = (g.platforms || [])[0] || "", plat = select("Platform", now, ["", ...new Set([...COL.PLATFORMS, ...(now ? [now] : [])])]);
     const note = node("input", { type: "text", value: g.note || "" });
     const links = node("textarea", { rows: 2, value: (g.links || []).map(l => l.url).join("\n"), placeholder: "https://" });
-    const done = () => { editing = null; render(true); };
+    // Closing the form on a game just added sends for its prices.
+    const priced = () => { if (fresh === g.id) { fresh = null; COL.check(g.id); } };
+    const done = () => { editing = null; render(true); priced(); };
     const form = node("form", { className: "col-form" }, field("Title", title), field("Platform", plat), field("Priority", pri), field("Your price", price), field("Note", note), field("Shop links, one a line", links),
       node("div", { className: "wl-acts" }, node("button", { type: "submit", className: "tick" }, "Save"), button("Cancel", "wl-link", done),
-        button("Take off the list", "wl-link", () => { editing = null; COL.put(g.id, { deleted: true }); offerUndo(`${g.title} is off the list.`, () => COL.put(g.id, { deleted: false })); })));
+        button("Take off the list", "wl-link", () => { editing = null; fresh = null; COL.put(g.id, { deleted: true }); offerUndo(`${g.title} is off the list.`, () => COL.put(g.id, { deleted: false })); })));
     form.addEventListener("submit", e => {
       e.preventDefault();
       const cents = readEuro(price), urls = links.value.split(/\s+/).filter(Boolean);
@@ -54,6 +56,8 @@
       editing = null;
       const rest = (g.platforms || []).slice(1).filter(p => p !== plat.value);
       COL.put(g.id, { title: title.value.trim(), platforms: [plat.value, ...rest].filter(Boolean), priority: pri.value, price: cents, note: note.value.trim(), links: urls });
+      if (title.value.trim() !== g.title || plat.value !== now) fresh = g.id;
+      priced();
     });
     return form;
   }
@@ -80,7 +84,8 @@
     const frame = () => node("article", { className: "wl-game" }, cover(g), node("div", { className: "wl-text" }, kids));
     if (editing === g.id) { kids.push(editForm(g)); return frame(); }
     if (justGot === g.id) { kids.push(paidForm(g)); return frame(); }
-    if (g.best) kids.push(node("div", { className: "wl-price" }, node("a", { href: g.best.url, target: "_blank", rel: "noopener" }, node("strong", {}, PW.euro(g.best.price)), ` at ${g.best.label}`)));
+    if (g.best) kids.push(node("div", { className: "wl-price" }, node("a", { href: g.best.url, target: "_blank", rel: "noopener" }, node("strong", {}, PW.euro(g.best.price)), ` at ${g.best.label}`), g.best.delivery ? node("span", { className: "sub" }, `+ ${PW.euro(g.best.delivery)} delivery`) : null));
+    if (g.best && g.best.detail) kids.push(node("div", { className: "sub" }, g.best.detail));
     if (g.price != null) kids.push(node("div", { className: g.hit ? "wl-cut" : "sub" }, `${g.hit ? "At or under your" : "Your"} price: ${PW.euro(g.price)}`));
     const others = g.links.filter(l => l !== g.best);
     if (others.length) kids.push(node("div", { className: "sub col-shops" }, between(others.map(shopLine), " · ")));
@@ -92,10 +97,15 @@
     }
     const o = g.online;
     if (o && g.digital !== "loved") kids.push(node("div", { className: "sub" }, "Try it digitally: ", node("span", { className: "wl-offer" }, link(o.url, `${PW.euro(o.price)} on ${o.label}`), o.cut > 0 ? node("span", { className: "wl-cut" }, ` −${o.cut}%`) : ""), o.as ? `, in ${o.as}` : ""));
-    if (shops.has(g.id)) kids.push(node("div", { className: "sub col-shops" }, "Look in ", between(COL.searches(g).map(s => link(s.url, s.name)), " · ")));
+    const state = COL.checking(g.id);
+    if (state === "looking") kids.push(node("div", { className: "sub", role: "status" }, "Finding prices, about a minute…"));
+    else if (state === "later") kids.push(node("div", { className: "sub" }, "Prices will be in after this evening's check."));
+    else if (state === "done" && !g.best && !o) kids.push(node("div", { className: "sub" }, "No prices found, so try the shops below."));
+    const own = g.links.some(l => l.price == null);      // nowhere saved to tap through to: show the shops straight away
+    if (shops.has(g.id) || !own) kids.push(node("div", { className: "sub col-shops" }, "Look in ", between(COL.searches(g).map(s => link(s.url, s.name)), " · ")));
     kids.push(node("div", { className: "wl-acts" }, button("Got it", "wl-link col-got", () => { justGot = g.id; editing = null; COL.put(g.id, { got: { day: COL.today(), paid: null } }); }),
       g.digital ? null : button("Got it digitally", "wl-link", () => { COL.put(g.id, { digital: "have" }); offerUndo(`${g.title} moved to Trying digitally.`, () => COL.put(g.id, { digital: null })); }),
-      button(shops.has(g.id) ? "Fewer shops" : "Other shops", "wl-link", () => { shops.has(g.id) ? shops.delete(g.id) : shops.add(g.id); render(true); }),
+      !own ? null : button(shops.has(g.id) ? "Fewer shops" : "Other shops", "wl-link", () => { shops.has(g.id) ? shops.delete(g.id) : shops.add(g.id); render(true); }),
       button("Edit", "wl-link", () => { editing = g.id; justGot = null; render(true); })));
     return frame();
   }
@@ -117,7 +127,7 @@
     const results = node("div", { className: "col-results", ariaLive: "polite" });
     const choose = g => {
       adding = false;
-      editing = COL.add({ title: g.title, cover: g.cover || "", wiki: g.wiki || "", ...(g.slug ? { slug: g.slug } : {}), priority: "High" });
+      editing = fresh = COL.add({ title: g.title, cover: g.cover || "", wiki: g.wiki || "", ...(g.slug ? { slug: g.slug } : {}), priority: "High" });
       render(true);
       const form = box.querySelector(".col-form");
       if (form) form.closest(".wl-game").scrollIntoView({ block: "center" });
@@ -128,12 +138,16 @@
       e.preventDefault();
       const text = name.value.trim(), q = COL.norm(text);
       if (!q) return void name.focus();
-      const mine = PW.games().filter(g => COL.norm(g.title).includes(q)).slice(0, 3).map(g => ({ title: g.title, cover: g.cover, slug: g.slug, about: "On your to-play lists" }));
-      results.replaceChildren(...mine.map(option), node("p", { className: "sub" }, "Looking…"));
+      const here = COL.games([]).filter(g => COL.norm(g.title).includes(q)).slice(0, 3);
+      const show = g => { adding = false; platform = ""; editing = g.got ? null : g.id; render(true); const form = box.querySelector(".col-form"); if (form) form.closest(".wl-game").scrollIntoView({ block: "center" }); };
+      const listed = here.map(g => { const b = node("button", { type: "button", className: "col-pick" }, cover(g), node("span", {}, node("strong", {}, g.title), node("span", { className: "sub" }, g.got ? "On your shelf" : `Already on your list${(g.platforms || [])[0] ? `, ${g.platforms[0]}` : ""}`))); b.addEventListener("click", () => show(g)); return b; });
+      const known = new Set(here.map(g => COL.norm(g.title)));
+      const mine = PW.games().filter(g => !known.has(COL.norm(g.title))).filter(g => COL.norm(g.title).includes(q)).slice(0, 3).map(g => ({ title: g.title, cover: g.cover, slug: g.slug, about: "On your to-play lists" }));
+      results.replaceChildren(...listed, ...mine.map(option), node("p", { className: "sub" }, "Looking…"));
       let found = [], failed = false;
-      try { found = (await COL.find(text)).filter(g => !mine.some(m => COL.norm(m.title) === COL.norm(g.title))); } catch (err) { failed = true; }
+      try { found = (await COL.find(text)).filter(g => !known.has(COL.norm(g.title)) && !mine.some(m => COL.norm(m.title) === COL.norm(g.title))); } catch (err) { failed = true; }
       if (name.value.trim() !== text) return;
-      results.replaceChildren(...mine.map(option), ...found.map(option),
+      results.replaceChildren(...listed, ...mine.map(option), ...found.map(option),
         ...(failed ? [node("p", { className: "sub" }, "Couldn't look up covers just now.")] : []), button(`Add “${text}” without a cover`, "wl-link", () => choose({ title: text })));
     });
     return form;
@@ -143,8 +157,8 @@
     const p = COL.prices(), names = Object.entries((p && p.shops) || {}).map(([k, s]) => ({ name: (COL.SHOPS[k] || {}).name || k, ...s }));
     const down = names.filter(s => !s.ok).map(s => `${s.name} couldn't be checked${s.at ? `, so its prices are from ${shortDay(s.at)}` : " yet"}.`);
     const read = names.filter(s => s.ok).map(s => s.name);
-    return node("p", { className: "hint" }, [read.length ? `${read.join(" and ")} prices checked ${p.checked === COL.today() ? "today" : shortDay(p.checked)}.` : "", ...down,
-      read.length ? "The other shops' prices aren't checked, so their links open the shop." : "Shop prices aren't checked, so their links open the shop. Digital prices are checked once a day."].filter(Boolean).join(" "));
+    return node("p", { className: "hint" }, [read.length ? `${read.join(" and ")} and digital prices checked ${p.checked === COL.today() ? "today" : shortDay(p.checked)}.` : "", ...down,
+      "The other shops aren't checked, so their links open the shop."].filter(Boolean).join(" "));
   }
   function render(force) {
     const at = document.activeElement;

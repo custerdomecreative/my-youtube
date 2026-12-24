@@ -133,8 +133,10 @@ private state repository, changed only by the app. **Got it** puts a game on the
 what it cost. **Got it digitally** moves it to *Trying digitally*, which then asks whether it
 earned a physical copy. **Add a game** looks on the to-play lists, then Wikipedia, for the cover.
 
-`scripts/collecting.py` runs after `prices.py` in the *Game prices* workflow and writes
-`games/collecting-prices.json`: digital prices for the games `prices.py` doesn't cover and, with
+`scripts/collecting.py` runs in the *Collecting prices* workflow (`collecting.yml`), daily for every
+game and within a minute or so for one just added, which the app starts with the Update button's token.
+It writes `games/collecting-prices.json`: prices for physical copies from Gameshop Enter, a Dutch shop
+that posts to Ireland and has a price search open to programs, digital prices for the games `prices.py` doesn't cover and, with
 `CEX_CHECK` on in the workflow (it's off), CeX's price and stock for each game with a CeX link. Amazon, Smyths and Fangamer rule out automatic
 checks in their terms, so the app only links to them. A shop that refuses the check isn't tried
 again that day. Tests: `python3 tests/collecting_test.py` and `node tests/col-data.test.js`.
