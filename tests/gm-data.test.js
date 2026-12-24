@@ -66,4 +66,11 @@ assert.strictEqual(GM.backlogPick(backlog, "2027-01-01", ["c"]).list, GM.backlog
 assert.strictEqual(GM.backlogPick({ lists: [] }, day, []), null);
 assert.strictEqual(GM.backlogPick(null, day), null);
 
+// The spotlight draws only on the two lists he picked; a game that's also on another list still counts.
+const three = { lists: [{ name: "High Priority Games to Play", games: [{ slug: "x" }, { slug: "y" }] }, { name: "Classics to play", games: [{ slug: "y" }] }, { name: "Modern Games to Play", games: [{ slug: "z" }] }] };
+const drawn = new Set();
+for (let i = 1; i < 9; i++) drawn.add(GM.backlogPick(GM.backlogFrom(three, GM.SPOTLIGHT), `2027-01-0${i}`, []).slug);
+assert.deepStrictEqual([...drawn].sort(), ["y", "z"]);
+assert.strictEqual(GM.backlogPick(GM.backlogFrom(null, GM.SPOTLIGHT), "2027-01-01", []), null);
+
 console.log("gm-data: ok");

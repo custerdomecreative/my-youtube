@@ -112,6 +112,8 @@
     h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
     return h >>> 0;
   };
+  const SPOTLIGHT = ["Classics To Play", "Modern Games to Play"];
+  const backlogFrom = (backlog, names) => ({ lists: ((backlog && backlog.lists) || []).filter(l => names.some(n => n.toLowerCase() === String(l.name).trim().toLowerCase())) });
   function backlogPick(backlog, day, exclude) {
     const skip = new Set(exclude || []), seen = new Set(), all = [];
     for (const list of (backlog && backlog.lists) || []) {
@@ -126,7 +128,7 @@
     return all[((n % all.length) + all.length) % all.length];
   }
 
-  const pure = { mergeRecords, parseInboxName, inboxId, nameKeys, guessGame, entriesFor, gamesWithNotes, dailyNote, backlogPick };
+  const pure = { mergeRecords, parseInboxName, inboxId, nameKeys, guessGame, entriesFor, gamesWithNotes, dailyNote, backlogPick, backlogFrom, SPOTLIGHT };
   if (typeof window === "undefined") return pure;
 
   // ---------- browser part ----------
@@ -164,7 +166,8 @@
     if (got.some(r => r.value)) emit();
   }
   const upNext = () => (upnextFile.get() || {}).games || [];
-  const spotlight = day => backlogPick(backlogFile.get(), day, [...((playing && playing.games) || []), ...upNext()].map(g => g.slug));
+  // Only from Classics To Play and Modern Games to Play (Aaron's choice); backlog.json has his other lists too.
+  const spotlight = day => backlogPick(backlogFrom(backlogFile.get(), SPOTLIGHT), day, [...((playing && playing.games) || []), ...upNext()].map(g => g.slug));
 
   // ---------- On this day (onthisday/MM.json, built from Wikidata; summary and picture from Wikipedia) ----------
   // The day's game is the best known one released on this date at least 10 years ago. Kept on the device for the day.

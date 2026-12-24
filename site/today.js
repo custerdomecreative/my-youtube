@@ -106,7 +106,7 @@
 
   // ---------- Continue: whatever is on the go, side by side at the top ----------
   // The book pinned as Now reading (by hand, or by starting it on Goodreads), the games on Backloggd's Playing
-  // shelf, each with a way to add a journal note, and the video last left part-way through.
+  // shelf, each with a way to add a journal note. No videos here: Aaron's choice.
   let noteOpen = null;   // the game whose note box is open, so a redraw keeps it
   function noteBox(g) {
     const key = `journal:${g.slug}`;   // the same draft as the Games desk's note box
@@ -117,12 +117,6 @@
     save.addEventListener("click", () => { const text = ta.value; if (!text.trim()) return; close(); GM.addTyped(g.slug, text); renderContinue(); });
     cancel.addEventListener("click", () => { close(); renderContinue(); });
     return el("div", { class: "add-note open" }, el("div", { class: "by", text: `A note on ${g.title}` }), ta, el("div", { class: "row" }, save, cancel));
-  }
-  // Left part-way: at least a minute in, touched in the last two weeks, not ticked as watched. The newest one.
-  function halfWatched() {
-    const watched = new Set(load("watched-v1", [])), since = Date.now() - 14 * 86400000;
-    const [id, p] = Object.entries(load("progress-v1", {})).filter(([id, p]) => p && p[2] && p[0] >= 60 && p[1] && (p[3] || 0) > since && !watched.has(id)).sort((a, b) => b[1][3] - a[1][3])[0] || [];
-    return id && { id, title: p[2].t, thumb: p[2].th, left: p[1] - p[0], games: p[2].s === "games" };
   }
   function renderContinue() {
     const box = $("cont");
@@ -137,8 +131,6 @@
       add.addEventListener("click", () => { noteOpen = g.slug; renderContinue(); const ta = box.querySelector("textarea"); if (ta) ta.focus(); });
       items.push(item("", "games.html#playing", coverEl({ title: g.title, cover: g.cover }), g.title, add));
     }
-    const v = halfWatched();
-    if (v) items.push(item("video", `${v.games ? "games" : "watch"}.html?v=${encodeURIComponent(v.id)}`, el("img", { class: "cover", src: v.thumb, alt: "", loading: "lazy" }), v.title, el("span", { class: "by", text: `${duration(v.left)} left` })));
     const open = games.find(g => g.slug === noteOpen), scrolled = (box.querySelector(".cont-items") || {}).scrollLeft || 0;
     box.hidden = !items.length;
     box.replaceChildren(...(items.length ? [kicker("Continue"), el("ul", { class: "cont-items" }, items), open && noteBox(open)].filter(Boolean) : []));
@@ -331,35 +323,39 @@
     box.hidden = !blocks.length;
   }
 
-  // ---------- Listen and watch ----------
-  // One short list: the newest episode of each show and the newest newsletter from the last week, the newest games
-  // podcast and games video, and the video saved to Watch Later most recently. Nothing played, read or watched.
-  let listenData = null, gamePods = null, gamesVideos = null;
-  const MEDIA_ROWS = 6;
+  // ---------- Watch and listen ----------
+  // One short list. Nothing played, read, watched or already saved for later.
+  let listenData = null, gamePods = null, gamesVideos = null, watchVideos = null;
+  const VIDEO_ROWS = 4, MEDIA_ROWS = 8;
+  // New videos lead: the latest from the games channels, one a channel while there are enough, then Watch's channels
+  // if the games ones run short. Then the newest episode or issue of each podcast and newsletter.
+  function newVideos() {
+    const watched = new Set(load("watched-v1", [])), saved = new Set([...laterIds("games-later-v1"), ...laterIds("later-v1")]);
+    const fresh = list => (list || []).filter(v => !watched.has(v.id) && !saved.has(v.id) && Date.now() - new Date(v.published) < 14 * 86400000).sort((a, b) => (a.published < b.published ? 1 : -1));
+    const spread = list => { const seen = new Set(), first = [], rest = []; for (const v of list) (seen.has(v.channel) ? rest : first).push(v), seen.add(v.channel); return [...first, ...rest]; };
+    return [...spread(fresh(gamesVideos)).map(v => ({ v, page: "games.html" })), ...spread(fresh(watchVideos)).map(v => ({ v, page: "watch.html" }))]
+      .slice(0, VIDEO_ROWS).sort((a, b) => (a.page !== b.page ? (a.page === "games.html" ? -1 : 1) : a.v.published < b.v.published ? 1 : -1));
+  }
   function mediaPicks() {
-    const read = readSet(), watched = new Set(load("watched-v1", [])), newest = (a, b) => (a.published < b.published ? 1 : -1);
+    const read = readSet(), newest = (a, b) => (a.published < b.published ? 1 : -1);
     const fresh = (data, days, later) => ((data && data.stories) || []).filter(s => !read.has(s.id) && !later.has(s.id) && Date.now() - new Date(s.published) < days * 86400000).sort(newest);
-    const picks = [], seen = new Set();
+    const picks = newVideos(), seen = new Set();
     for (const s of fresh(listenData, 7, laterIds("listen-later-v1"))) if (!seen.has(s.source)) { seen.add(s.source); picks.push({ s }); }
     const pod = fresh(gamePods, 14, new Set())[0];
     if (pod) picks.push({ s: pod });
-    const gamesLater = laterIds("games-later-v1"), gv = (gamesVideos || []).find(v => !watched.has(v.id) && !gamesLater.has(v.id));
-    if (gv) picks.push({ v: gv, page: "games.html" });
-    const saved = load("later-v1", []).filter(v => !watched.has(v.id)).pop();
-    if (saved) picks.push({ v: saved, page: "watch.html", saved: true });
     return picks.slice(0, MEDIA_ROWS);
   }
   function renderMedia() {
     const box = $("media"), picks = mediaPicks();
     const line = parts => parts.filter(Boolean).join(" · ");
     box.hidden = !picks.length;
-    box.replaceChildren(...(picks.length ? [kicker("Listen and watch"), el("div", { class: "media-items" }, picks.map(({ s, v, page, saved }) => {
+    box.replaceChildren(...(picks.length ? [kicker("Watch and listen"), el("div", { class: "media-items" }, picks.map(({ s, v, page }) => {
       if (v) return el("a", { class: "watch-item", href: `${page}?v=${encodeURIComponent(v.id)}` }, el("img", { class: "thumb small", src: v.thumbnail, alt: "", loading: "lazy" }),
-        el("div", {}, el("div", { class: "h", text: v.title }), el("div", { class: "src", text: line([saved ? "Saved" : "New video", v.channel]) })));
+        el("div", {}, el("div", { class: "h", text: v.title }), el("div", { class: "src", text: line([v.channel, ago(v.published)]) })));
       const podcast = s.kind === "podcast", mark = el("span", { class: "thumb small mark", "aria-hidden": "true", text: podcast ? "♪" : "¶" });
       return el("a", { class: "watch-item", ...(podcast ? { href: s.link, target: "_blank", rel: "noopener", "data-played": s.id } : { href: s.text ? `listen.html?story=${encodeURIComponent(s.id)}` : s.link, ...storyAttrs(s) }) }, mark,
         el("div", {}, el("div", { class: "h", text: s.title }), el("div", { class: "src", text: line([s.source, podcast ? s.duration && duration(s.duration) : minutesToRead(s) && `${minutesToRead(s)} min read`, podcast && `${(s.app || "NYT app").replace(/^the /, "")} ↗`]) })));
-    })), el("div", { class: "media-links" }, el("a", { href: "listen.html", text: "Listen →" }), el("a", { href: "watch.html", text: "Watch →" }), el("a", { href: "games.html#videos", text: "Games videos →" }))] : []));
+    })), el("div", { class: "media-links" }, el("a", { href: "games.html#videos", text: "Games videos →" }), el("a", { href: "watch.html", text: "Watch →" }), el("a", { href: "listen.html", text: "Listen →" }))] : []));
   }
   // Opening an episode counts as played (the same synced ticks as Podcasts & Newsletters).
   $("media").addEventListener("click", e => {
@@ -394,7 +390,7 @@
   if (window.PW) { PW.onChange(renderWish); PW.load(); }
   if (window.GM) { GM.onChange(() => { renderContinue(); renderPlaying(); renderGamesFeature(); }); GM.loadPlaying().then(renderContinue); GM.loadLists(); GM.sync(); }
   DataCache.load("videos.json")
-    .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
+    .then(d => { watchVideos = d.videos || []; renderMedia(); $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
 
   if (window.Jobs) Jobs.checkSoon();   // the Menu says so if an automatic job has stopped
 
@@ -404,5 +400,5 @@
   window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
   // Another device changed something: redraw instead of reloading the page.
   window.onStateSynced = renderAll;
-  window.addEventListener("storage", e => { if (/^(watched-v1|later-v1|news-read-v1|news-later-v1|listen-later-v1|games-later-v1|games-news-later-v1|progress-v1)$/.test(e.key || "")) { renderNews(); renderGamesNews(); renderContinue(); renderMedia(); renderEnd(); } });
+  window.addEventListener("storage", e => { if (/^(watched-v1|later-v1|news-read-v1|news-later-v1|listen-later-v1|games-later-v1|games-news-later-v1)$/.test(e.key || "")) { renderNews(); renderGamesNews(); renderContinue(); renderMedia(); renderEnd(); } });
 })();

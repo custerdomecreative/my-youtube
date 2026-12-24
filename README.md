@@ -7,7 +7,7 @@ published with GitHub Pages, and it opens on Today.
 
 | Section | Page | What it is |
 | --- | --- | --- |
-| Today | `index.html` | The front page: **Continue** (the pinned book, the games being played with *+ Note*, half-watched videos), today's review, news and games headlines, a backlog game, On this day, Up next, a game on sale, and one short **Listen and watch** list. The end says what's still to go, or that you're up to date. Built on this device from the other sections' data. |
+| Today | `index.html` | The front page: **Continue** (the pinned book, the games being played with *+ Note*), today's review, news and games headlines, a backlog game (from Classics To Play and Modern Games to Play), On this day, Up next, a game on sale, and one short **Watch and listen** list, new gaming videos first. The end says what's still to go, or that you're up to date. Built on this device from the other sections' data. |
 | Commonplace Book | `commonplace.html` | Highlights and review (private, see below). On the phone tab bar it's "Book". |
 | Writing | `writing.html` | Fiction: stories with drafts that save as you type, story notes (characters, places, world), editor's notes from Claude (it comments, never writes your prose), saved versions, an Ideas inbox (typed, a Commonplace highlight's **Story idea** button, or text shared to Save quote starting "Story idea") and Progress (words and writing days per week up to the end-of-March review). Private, synced to `writing/` in the state repository. On the phone tab bar it's "Write". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
