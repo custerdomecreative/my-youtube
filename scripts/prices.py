@@ -3,7 +3,7 @@
 
 Reads games/pricelist.json in the private state repository (Classics To Play and Modern Games to Play, written
 weekly by a scheduled Claude task) and writes games/prices.json there, for Games > Prices and Today. Irish prices, in
-euro cents, from three stores: Steam, the PlayStation Store and the Nintendo eShop.
+euro cents, from four stores: Steam, Fanatical (Steam keys), the PlayStation Store and the Nintendo eShop.
 
 A game in pricelist.json: { id, slug, title, cover, url, year, lists: [..], platforms: [..] } plus, where needed,
   steam: 12200 | false          the Steam app to use (false: not on Steam)
@@ -26,6 +26,8 @@ A store that can't be reached keeps its last prices (each has the day it was rea
 
   python scripts/prices.py                          # update the state repo (needs STATE_TOKEN)
   python scripts/prices.py --list W.json --out P.json   # work on local files instead
+Fanatical's prices come through IsThereAnyDeal, because Fanatical's own open service isn't for price checks like this
+one and its feeds are for affiliates. That needs a free IsThereAnyDeal key in ITAD_KEY; without one Fanatical is left out.
 The logs are public: this prints counts only, never titles.
 """
 import argparse
@@ -79,8 +81,9 @@ class StoreDown(Exception):
     pass
 
 
-def fetch(url, tries=3):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "en-IE,en;q=0.8"})
+def fetch(url, tries=3, body=None, headers=None):
+    req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), headers={
+        "User-Agent": UA, "Accept-Language": "en-IE,en;q=0.8", **({} if body is None else {"Content-Type": "application/json"}), **(headers or {})})
     for attempt in range(tries):
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
@@ -98,8 +101,8 @@ def fetch(url, tries=3):
     raise StoreDown(error)
 
 
-def fetch_json(url):
-    text = fetch(url)
+def fetch_json(url, **more):
+    text = fetch(url, **more)
     try:
         return json.loads(text) if text else None
     except ValueError:
@@ -359,7 +362,45 @@ def nintendo(games, known):
     return {slug: x for slug, x in out.items() if x[0] or (x[1] and not x[1]["out"])}
 
 
-STORES = {"steam": steam, "ps": ps, "nintendo": nintendo}
+# ---------- Fanatical ----------
+# Through IsThereAnyDeal (docs.isthereanydeal.com), which knows games by their Steam number.
+ITAD = "https://api.isthereanydeal.com"
+ITAD_STEAM, ITAD_FANATICAL = 61, 6
+
+
+def fanatical_offer(deal):
+    """One of IsThereAnyDeal's prices -> an offer, or None if it isn't a Steam key in euro."""
+    price, base = deal.get("price") or {}, deal.get("regular") or {}
+    drm = {d.get("id") for d in deal.get("drm") or []}
+    if (deal.get("shop") or {}).get("id") != ITAD_FANATICAL or price.get("currency") != "EUR" or (drm and ITAD_STEAM not in drm):
+        return None
+    return {"url": deal["url"], "price": price["amountInt"], "base": base.get("amountInt"), "until": irish_day(deal["expiry"]) if deal.get("expiry") else None}
+
+
+def fanatical(games, known):
+    """`known` has each game's Steam number here."""
+    def ask(path, body):
+        return fetch_json(ITAD + path, body=body, headers={"ITAD-API-Key": os.environ["ITAD_KEY"]})
+    apps = {g["slug"]: f"app/{g.get('steam') or known.get(g['slug'])}" for g, _ in games if g.get("steam") or known.get(g["slug"])}
+    if not apps:
+        return {}
+    ids = ask(f"/lookup/id/shop/{ITAD_STEAM}/v1", sorted(set(apps.values()))) or {}
+    wanted, offers = sorted({i for i in ids.values() if i}), {}
+    for i in range(0, len(wanted), 200):
+        # vouchers=false: the price anyone pays, not one that needs a code
+        for game in ask(f"/games/prices/v3?country=IE&shops={ITAD_FANATICAL}&vouchers=false", wanted[i:i + 200]) or []:
+            found = [o for o in map(fanatical_offer, game.get("deals") or []) if o]
+            if found:
+                offers[game["id"]] = min(found, key=lambda o: o["price"])
+    out = {}
+    for g, title in games:
+        id = ids.get(apps.get(g["slug"]))
+        if id in offers:
+            out[g["slug"]] = (offer(id, title, **offers[id]), None)
+    return out
+
+
+STORES = {"steam": steam, "fanatical": fanatical, "ps": ps, "nintendo": nintendo}
 
 
 # ---------- what changed ----------
@@ -371,6 +412,8 @@ def wants(game, store):
     """The title to look for in a store, or None if it isn't sold there."""
     if game.get("status") == "cancelled":
         return None
+    if store == "fanatical":            # it sells the Steam version
+        return wants(game, "steam")
     find = (game.get("find") or {}).get(store)
     if store == "ps":
         return (find or game["title"]) if game.get("ps") else None
@@ -385,7 +428,7 @@ def wants(game, store):
 
 def best(stores):
     priced = [(o["price"], s) for s, o in stores.items() if o.get("price") is not None]
-    return min(priced) if priced else None
+    return min(priced, key=lambda p: (p[0], list(STORES).index(p[1]))) if priced else None
 
 
 def merge(wanted, old, found, day):
@@ -419,9 +462,9 @@ def merge(wanted, old, found, day):
             last = next((h for h in reversed(history) if h[1] == store), None)
             if got["price"] is not None and (not last or last[2] != got["price"]):
                 history.append([day, store, got["price"]])
-        # A drop is news when it makes the game cheaper than it was anywhere the day before.
+        # A drop is news when it makes the game cheaper than it was anywhere the day before. A store's first day isn't.
         b, w = best(stores), best(was.get("stores") or {})
-        if b and w and b[0] < w[0] and data["stores"].get(b[1], {}).get("at") == day:
+        if b and w and b[0] < w[0] and b[1] in (old.get("stores") or {}) and data["stores"].get(b[1], {}).get("at") == day:
             data["events"].append({"day": day, "slug": slug, "type": "drop", "store": b[1], "from": w[0], "to": b[0]})
         # Release dates: the day most stores give, else what's in pricelist.json, else a store's "2027". A game
         # that's out in one store is out, even if another version is still to come.
@@ -451,7 +494,8 @@ def check(wanted, old):
     def one(store):
         games = [(g, wants(g, store)) for g in wanted["games"]]
         games = [(g, t) for g, t in games if t]
-        known = {s: (e.get("stores") or {}).get(store, {}).get("id") for s, e in ((old or {}).get("games") or {}).items()}
+        from_store = "steam" if store == "fanatical" else store
+        known = {s: (e.get("stores") or {}).get(from_store, {}).get("id") for s, e in ((old or {}).get("games") or {}).items()}
         try:
             found = STORES[store](games, known)
             print(f"{store}: {sum(1 for x in found.values() if x)} of {len(games)} games found.")
@@ -459,8 +503,11 @@ def check(wanted, old):
         except (StoreDown, KeyError, ValueError, TypeError, AttributeError) as e:
             print(f"::warning::{store} couldn't be read ({type(e).__name__}: {e if isinstance(e, StoreDown) else 'unexpected answer'}); its last prices stay.")
             return None
-    with ThreadPoolExecutor(len(STORES)) as pool:       # the stores side by side, each at its own easy pace
-        return dict(zip(STORES, pool.map(one, STORES)))
+    stores = [s for s in STORES if s != "fanatical" or os.environ.get("ITAD_KEY")]
+    if len(stores) < len(STORES):
+        print("fanatical: left out, there's no ITAD_KEY.")
+    with ThreadPoolExecutor(len(stores)) as pool:       # the stores side by side, each at its own easy pace
+        return dict(zip(stores, pool.map(one, stores)))
 
 
 # ---------- the private repository ----------

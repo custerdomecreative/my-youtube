@@ -149,6 +149,52 @@ class Changes(unittest.TestCase):
         d = w.merge(self.wl, d, {"steam": {}, "ps": {"a": None}, "nintendo": {}}, "2026-12-25")
         self.assertEqual(d["games"]["a"]["stores"]["ps"]["at"], "2026-12-24")
 
+    def test_a_new_store_is_not_a_drop(self):
+        d = w.merge(self.wl, None, found(2500), "2026-12-24")
+        cheaper = {**found(2500), "fanatical": {"a": (w.offer("x", "Game A", "u", 2000, 5000), None)}}
+        d = w.merge(self.wl, d, cheaper, "2026-12-25")
+        self.assertEqual((w.best(d["games"]["a"]["stores"]), d["events"]), ((2000, "fanatical"), []))
+        cheaper["fanatical"] = {"a": (w.offer("x", "Game A", "u", 1500, 5000), None)}
+        d = w.merge(self.wl, d, cheaper, "2026-12-26")
+        self.assertEqual([(e["store"], e["from"], e["to"]) for e in d["events"]], [("fanatical", 2000, 1500)])
+
+    def test_same_price_goes_to_steam(self):
+        self.assertEqual(w.best({"fanatical": {"price": 5}, "steam": {"price": 5}}), (5, "steam"))
+
+
+class Fanatical(unittest.TestCase):
+    def deal(self, amount, shop=6, currency="EUR", drm=61, **more):
+        money = lambda n: {"amount": n / 100, "amountInt": n, "currency": currency}
+        return {"shop": {"id": shop}, "price": money(amount), "regular": money(4000), "drm": [{"id": drm}] if drm else [], "url": "https://itad.link/1/", "expiry": None, **more}
+
+    def test_offer(self):
+        o = w.fanatical_offer(self.deal(1000, expiry="2027-01-04T23:30:00+01:00"))
+        self.assertEqual((o["price"], o["base"], o["until"], o["url"]), (1000, 4000, "2027-01-04", "https://itad.link/1/"))
+        self.assertIsNotNone(w.fanatical_offer(self.deal(1000, drm=None)))
+        for no in (self.deal(1000, shop=35), self.deal(1000, currency="USD"), self.deal(1000, drm=99)):
+            self.assertIsNone(w.fanatical_offer(no))
+
+    def test_by_steam_number(self):
+        asked = []
+        def fetch_json(url, body=None, headers=None):
+            asked.append((url, body))
+            if "/lookup/" in url:
+                return {"app/5": "id-5", "app/7": None}
+            return [{"id": "id-5", "deals": [self.deal(1200), self.deal(1000)]}]
+        real, w.fetch_json, os.environ["ITAD_KEY"] = w.fetch_json, fetch_json, "test"
+        try:
+            got = w.fanatical([({"slug": "a", "steam": 5}, "A"), ({"slug": "b"}, "B"), ({"slug": "c"}, "C")], {"b": 7})
+        finally:
+            w.fetch_json = real
+            del os.environ["ITAD_KEY"]
+        self.assertEqual(list(got), ["a"])
+        self.assertEqual((got["a"][0]["price"], got["a"][0]["cut"]), (1000, 75))
+        self.assertEqual([b for _, b in asked], [["app/5", "app/7"], ["id-5"]])
+
+    def test_wants_the_steam_version(self):
+        self.assertEqual(w.wants(G, "fanatical"), "Game A")
+        self.assertIsNone(w.wants({**G, "steam": False}, "fanatical"))
+
 
 if __name__ == "__main__":
     unittest.main()

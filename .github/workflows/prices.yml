@@ -2,7 +2,8 @@
 # Reads games/pricelist.json in the private state repository and writes games/prices.json there, for
 # Games > Prices and Today. Run it by hand from the Actions tab to check now.
 #
-# Needs the STATE_TOKEN repository secret (the same one as goodreads.yml). The logs are public: the script
+# Needs the STATE_TOKEN repository secret (the same one as goodreads.yml). ITAD_KEY, a free IsThereAnyDeal
+# API key, adds Fanatical's prices; without it the other stores are still checked. The logs are public: the script
 # only prints counts.
 name: Game prices
 
@@ -28,4 +29,5 @@ jobs:
       - name: Check
         env:
           STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
+          ITAD_KEY: ${{ secrets.ITAD_KEY }}
         run: python3 scripts/prices.py

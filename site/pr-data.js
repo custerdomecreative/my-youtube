@@ -15,7 +15,7 @@
   "use strict";
   const FILES = { list: "games/pricelist.json", prices: "games/prices.json", mine: "games/prices-mine.json" };
   const LS = { list: "pw-list-v1", prices: "pw-prices-v1", mine: "pw-mine-v1", sha: "pw-mine-sha-v1", dirty: "pw-mine-dirty-v1" };
-  const STORES = { steam: "Steam", ps: "PlayStation", nintendo: "Switch" };
+  const STORES = { steam: "Steam", fanatical: "Fanatical", ps: "PlayStation", nintendo: "Switch" };
   const DAY = 86400000;
 
   // ---------- pure helpers (tested in tests/pr-data.test.js) ----------

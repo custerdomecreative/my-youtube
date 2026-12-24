@@ -6,7 +6,7 @@ Reads games/collecting.json in the private state repository (kept by the app; si
 writes games/collecting-prices.json there:
   { checked, shops: { enter: { ok, at } },
     games: { id: { key, shops: { enter: { name, price, stock, at, url, delivery, detail } }, history: [[day, shop, cents]],
-                   digital: { steam | ps | nintendo: an offer as in prices.json } } } }
+                   digital: { steam | fanatical | ps | nintendo: an offer as in prices.json } } } }
 key is the title and platforms the prices were looked up for, so a game that's new or has changed since can be told apart.
 
 Physical copies: Gameshop Enter, a Dutch shop that posts to Ireland and publishes a price search for programs to use
@@ -17,7 +17,7 @@ off until Aaron decides: CeX's price lookup answers and its robots.txt doesn't r
 a bot check, and its terms couldn't be read (December 2026). Amazon, Smyths and Fangamer don't allow automatic price
 checks in their terms, so the app only links to those. A shop that turns the check away is left alone for the day,
 and its last prices stay.
-Digital: Steam, PlayStation and Nintendo, the way scripts/prices.py does it, for the games that aren't on his to-play
+Digital: Steam, Fanatical, PlayStation and Nintendo, the way scripts/prices.py does it, for the games that aren't on his to-play
 lists already (games/pricelist.json; prices.py has those). A game here may carry the same pins as there (steam, ps,
 find).
 
