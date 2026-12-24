@@ -11,8 +11,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="The Margin">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16140f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dbe6e1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10292b" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
@@ -27,18 +27,18 @@
   .game { padding: 18px 0 22px; border-top: 1px solid var(--line); }
   .game:first-child { border-top: 0; padding-top: 8px; }
   .game-head { display: flex; gap: 14px; align-items: flex-start; }
-  .game-head .cover { flex: none; width: 64px; height: 85px; border-radius: 4px; object-fit: cover; background: var(--tint); }
-  .game-head h2 { margin: 2px 0 4px; font: 600 22px/1.2 var(--serif); }
+  .game-head .cover { flex: none; width: 86px; height: 112px; border: 1px solid var(--gold); padding: 4px; object-fit: cover; background: var(--surface); }
+  .game-head h2 { margin: 2px 0 4px; font: 700 23px/1.2 var(--serif); }
   .game-head .sub a { color: inherit; }
   .jnote { margin: 14px 0 0; padding-left: 12px; border-left: 2px solid var(--line); }
   .jnote p { margin: 0 0 4px; font: 400 18px/1.45 var(--serif); overflow-wrap: anywhere; white-space: pre-wrap; }
   .jnote .sub button, .jnote .sub select { margin-left: 8px; font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   .jnote .raw { color: var(--muted); font-size: 13px; margin-top: 4px; }
-  .jnote textarea, .add-note textarea { width: 100%; box-sizing: border-box; min-height: 64px; font: 400 16px/1.4 var(--serif); padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+  .jnote textarea, .add-note textarea { width: 100%; box-sizing: border-box; min-height: 64px; font: 400 16px/1.4 var(--serif); padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: transparent; color: inherit; }
   .add-note { margin-top: 14px; }
   .add-note .row { display: flex; gap: 8px; margin-top: 6px; }
   .more-notes { margin-top: 10px; }
-  .section-label { margin: 28px 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .section-label { margin: 28px 0 4px; font: 700 20px/1.2 var(--display); color: var(--ink); }
   .pick-game { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .hint { color: var(--muted); font-size: 14px; }
   .hint code { font-size: 13px; }

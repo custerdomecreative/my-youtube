@@ -16,13 +16,13 @@
 // these caches and goes back to plain web pages on its next visit.
 const OFF = false;
 const PAGE_CACHE = "margin-pages-v1";
-const ASSET_CACHE = "margin-assets-v1";
+const ASSET_CACHE = "margin-assets-v2";
 const SCOPE = new URL("./", self.location).href;
 const PAGES = ["./", "commonplace.html", "writing.html", "news.html", "listen.html", "games.html", "watch.html"].map(p => new URL(p, SCOPE).href);
 const ALIASES = { "index.html": "./" };
 const ASSET_RE = /(?:src|href)="([^"]+\?v=[^"]+)"/g;
-const STATIC = ["icon.png", "icon-192.png", "fonts/newsreader-latin-opsz-normal.woff2",
-  "fonts/newsreader-latin-opsz-italic.woff2", "fonts/libre-franklin-latin-wght-normal.woff2"].map(p => new URL(p, SCOPE).href);
+const STATIC = ["icon.png", "icon-192.png", "fonts/alegreya-latin-wght-normal.woff2", "fonts/alegreya-latin-wght-italic.woff2",
+  "fonts/alegreya-latin-ext-wght-normal.woff2", "fonts/alegreya-sc-latin-700-normal.woff2", "fonts/alegreya-sc-latin-ext-700-normal.woff2"].map(p => new URL(p, SCOPE).href);
 
 // One URL per page, whatever its ?query or #hash.
 function pageKey(url) {

@@ -9,8 +9,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="The Margin">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16140f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dbe6e1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10292b" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <link rel="manifest" href="manifest.json">
@@ -27,7 +27,7 @@
   .channel-list { display: grid; gap: 10px; }
   .channel-row {
     display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r);
     color: var(--ink); text-decoration: none; font-weight: 600;
   }
   .channel-row span { color: var(--muted); font-weight: 400; font-size: 14px; white-space: nowrap; }
@@ -36,7 +36,7 @@
   #p-lectures .lede { color: var(--muted); font-size: 15px; margin: 0 0 14px; }
   .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 18px; }
   .controls input[type=search], .controls select {
-    font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 999px;
+    font: inherit; font-size: 14px; padding: 7px 12px; border-radius: var(--r);
     border: 1px solid var(--line); background: var(--surface); color: var(--ink);
   }
   .controls input[type=search] { flex: 1 1 180px; min-width: 0; }

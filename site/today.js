@@ -169,7 +169,9 @@
 
     const isNews = s => NEWS_SOURCES.has(s.source);
     const lead = paper.find(s => isNews(s) && s.summary && s.summary.trim()) || paper.find(isNews) || paper[0];
-    box.append(el("article", { class: "lead-story" },
+    const list = el("div", { class: "frame" });
+    box.append(list);
+    list.append(el("article", { class: "lead-story" },
       el("a", { class: "h", href: storyHref(lead), ...storyAttrs(lead), text: lead.title }),
       lead.summary && el("p", { class: "sum", text: lead.summary }),
       el("div", { class: "src", text: sourceLine(lead) })));
@@ -185,7 +187,7 @@
       const next = (i === 2 || i === 4) && extras.length ? extras.shift() : newsHeads.shift() || extras.shift();
       if (next) heads.push(next);
     }
-    heads.forEach((s, i) => box.append(el("article", { class: `hl${i >= 3 ? " extra" : ""}` },
+    heads.forEach((s, i) => list.append(el("article", { class: `hl${i >= 3 ? " extra" : ""}` },
       el("a", { class: "h", href: storyHref(s), ...storyAttrs(s), text: s.title }), el("div", { class: "src", text: sourceLine(s) }))));
     box.append(el("a", { class: "link-strong", href: "news.html", text: `Today's paper — ${paper.length} ${paper.length === 1 ? "story" : "stories"} →` }));
   }
@@ -205,7 +207,7 @@
     box.hidden = !picks.length;
     const href = s => (s.text ? `games.html?story=${encodeURIComponent(s.id)}` : s.link);
     box.replaceChildren(...(picks.length ? [kicker("Games"),
-      ...picks.map(s => el("article", { class: "hl" }, el("a", { class: "h", href: href(s), ...storyAttrs(s), text: s.title }), el("div", { class: "src", text: sourceLine(s) }))),
+      el("div", { class: "frame" }, picks.map(s => el("article", { class: "hl" }, el("a", { class: "h", href: href(s), ...storyAttrs(s), text: s.title }), el("div", { class: "src", text: sourceLine(s) })))),
       el("a", { class: "link-strong", href: "games.html#news", text: "Games news →" })] : []));
   }
 
@@ -249,7 +251,7 @@
         return el("div", { class: "reading" },
           el("a", { href: "games.html#playing", "aria-hidden": "true", tabindex: "-1" }, coverEl({ title: g.title, cover: g.cover })),
           el("div", {}, el("a", { class: "t", href: "games.html#playing", text: g.title }),
-            el("div", { class: "by", text: last ? `“${clip(last.text || last.raw, 140)}”` : "No notes yet" }), addNote(g)));
+            el("div", { class: last ? "by said" : "by", text: last ? `“${clip(last.text || last.raw, 140)}”` : "No notes yet" }), addNote(g)));
       })));
     if (next.length) blocks.push(el("div", { class: "block" }, kicker("Up next"),
       el("div", { class: "upnext" }, next.map(g => el("a", { href: g.url, target: "_blank", rel: "noopener" },
@@ -264,17 +266,28 @@
   // ---------- Games of the day (centre column, under Today's review) ----------
   // A game from his Backloggd to-play lists (a new one each day, round the whole list before any comes back) and
   // a game released on this day at least 10 years ago.
-  function art(href, src, title) {
-    const ph = () => el("div", { class: "ph", text: title });
-    return el("a", { class: "art", href, target: "_blank", rel: "noopener", "aria-hidden": "true", tabindex: "-1" },
-      src ? el("img", { src, alt: "", loading: "lazy", onerror() { this.replaceWith(ph()); } }) : ph());
+  // `src` can be a few addresses to try in turn; the title stands in when none of them loads.
+  function art(href, srcs, title) {
+    const link = el("a", { class: "art", href, target: "_blank", rel: "noopener", "aria-hidden": "true", tabindex: "-1" });
+    const left = [srcs].flat().filter(Boolean);
+    const next = () => {
+      const src = left.shift();
+      if (!src) return link.replaceChildren(el("div", { class: "ph", text: title }));
+      const img = el("img", { src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" });
+      img.addEventListener("error", next);
+      link.replaceChildren(img);
+    };
+    next();
+    return link;
   }
+  // The spotlight shows the cover large, so ask for the double-size copy first.
+  const largeCover = src => [src && src.includes("/t_cover_big/") && src.replace("/t_cover_big/", "/t_cover_big_2x/"), src];
   function renderGamesFeature() {
     const box = $("gfeature");
     if (!window.GM) return;
     const day = CP.todayStr(), blocks = [];
     const g = GM.spotlight(day);
-    if (g) blocks.push(el("article", { class: "gf" }, art(g.url, g.cover, g.title),
+    if (g) blocks.push(el("article", { class: "gf backlog frame" }, art(g.url, largeCover(g.cover), g.title),
       el("div", {}, kicker("From your backlog", "accent"),
         el("h2", {}, el("a", { href: g.url, target: "_blank", rel: "noopener", text: g.title })),
         el("div", { class: "meta", text: [g.year, g.list, hours(g)].filter(Boolean).join(" · ") }),
@@ -284,14 +297,14 @@
     if (otd && otd.game) {
       const o = otd.game, link = "https://en.wikipedia.org/wiki/" + encodeURIComponent(o.wiki);
       const years = Number(day.slice(0, 4)) - o.year;
-      blocks.push(el("article", { class: "gf" }, art(link, o.image, o.title),
-        el("div", {}, kicker("On this day", "accent"),
+      blocks.push(el("article", { class: "gf otd" }, kicker("On this day"), el("div", { class: "otd-body" }, art(link, o.image, o.title),
+        el("div", {},
           el("h2", {}, el("a", { href: link, target: "_blank", rel: "noopener", text: o.title })),
           el("div", { class: "meta", text: `Released ${o.place ? `in ${o.place} ` : ""}${years} years ago today, ${new Date(day + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" })} ${o.year}` }),
           o.summary && el("p", { class: "sum", text: o.summary }),
           otd.also.length ? el("div", { class: "also" }, "Also on this day: ", ...otd.also.flatMap((a, i) => [i ? " · " : "",
             el("a", { href: "https://en.wikipedia.org/wiki/" + encodeURIComponent(a.wiki), target: "_blank", rel: "noopener", text: a.title }), ` (${a.year})`])) : null,
-          el("div", { class: "more" }, el("a", { href: link, target: "_blank", rel: "noopener", text: "On Wikipedia ↗" })))));
+          el("div", { class: "more" }, el("a", { href: link, target: "_blank", rel: "noopener", text: "On Wikipedia ↗" }))))));
     } else if (!otd) GM.loadOnThisDay(day).then(o => { if (o && o.game) renderGamesFeature(); });
     box.replaceChildren(...blocks);
     box.hidden = !blocks.length;

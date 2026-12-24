@@ -1,5 +1,5 @@
 /* Writing: uses the shared tokens (style.css) and Commonplace's buttons, panels and cards (commonplace.css).
-   The draft is the one big surface: Newsreader on plain paper, no box around it. */
+   The draft is the one big surface: Alegreya on plain paper, no box around it. */
 .wr-h { font-family: var(--serif); font-size: 22px; font-weight: 600; margin: 0 0 10px; letter-spacing: -0.01em; }
 .wr-sub { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 24px 0 10px; }
 .wr-strip { display: block; color: var(--muted); font-size: 13px; text-decoration: none; margin: -6px 0 14px; font-variant-numeric: tabular-nums; }
@@ -8,7 +8,7 @@
 .wr-new[open] summary { margin-bottom: 4px; }
 
 /* story list */
-.wr-story { display: block; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.wr-story { display: block; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; }
 .wr-story:hover { border-color: var(--muted); }
 .wr-story-title { font-family: var(--serif); font-size: 21px; font-weight: 600; line-height: 1.2; }
 .wr-logline { margin: 6px 0 0; color: var(--ink); font-size: 15px; line-height: 1.45; }
@@ -25,15 +25,15 @@
 .wr-head { margin-bottom: 4px; }
 .wr-head input.wr-title {
   border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: transparent; padding: 4px 0; width: 100%;
-  font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1.15; font-variation-settings: "opsz" 72; letter-spacing: -0.01em;
+  font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em;
 }
 .wr-head textarea.wr-logline-in { border: 0; border-bottom: 1px solid transparent; border-radius: 0; background: transparent; padding: 4px 0; color: var(--muted); font-size: 15px; resize: none; overflow: hidden; min-height: 0; }
 .wr-head input.wr-title:focus, .wr-head textarea.wr-logline-in:focus { outline: none; border-bottom-color: var(--accent); }
-.wr-head select.wr-status { width: auto; font-size: 13px; padding: 5px 10px; margin-top: 6px; border-radius: 8px; }
+.wr-head select.wr-status { width: auto; font-size: 13px; padding: 5px 10px; margin-top: 6px; border-radius: var(--r); }
 .wr-tabs { margin: 16px 0 14px; }
 textarea.wr-draft {
   display: block; width: 100%; min-height: 60vh; border: 0; border-radius: 0; padding: 4px 0; background: transparent; resize: none; overflow: hidden;
-  font-family: var(--serif); font-variation-settings: "opsz" 16; font-size: 19px; line-height: 1.65; color: var(--ink);
+  font-family: var(--serif); font-size: 19px; line-height: 1.65; color: var(--ink);
 }
 textarea.wr-draft:focus { outline: none; }
 .wr-bar {
@@ -61,7 +61,7 @@ textarea.wr-draft:focus { outline: none; }
 .wr-week { display: grid; grid-template-columns: 52px 1fr 92px; gap: 10px; align-items: center; font-size: 13px; }
 .wr-week-l { color: var(--muted); font-variant-numeric: tabular-nums; }
 .wr-week-n { text-align: right; font-variant-numeric: tabular-nums; }
-.wr-bar-track { height: 12px; background: var(--raised); border-radius: 3px; overflow: hidden; }
-.wr-bar-fill { height: 100%; background: var(--accent); border-radius: 3px; }
+.wr-bar-track { height: 12px; background: var(--raised); border-radius: var(--r); overflow: hidden; }
+.wr-bar-fill { height: 100%; background: var(--accent); border-radius: var(--r); }
 .wr-week.current .wr-week-l, .wr-week.current .wr-week-n { color: var(--ink); font-weight: 700; }
 .wr-week.future .wr-bar-track { background: transparent; border: 1px dashed var(--line); }
