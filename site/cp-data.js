@@ -14,10 +14,9 @@
 })(this, function () {
   "use strict";
 
-  const STATE_REPO = "custerdomecreative/my-youtube-state";
+  const Store = typeof module === "object" && module.exports ? require("./store.js") : window.Store;
   const ROOT = "commonplace";
   const REVIEW_PATH = `${ROOT}/review.json`;
-  const TOKEN_KEY = "gh-token-v1";
   const K = { sources: "cp-sources-v1", review: "cp-review-v1", shas: "cp-shas-v1", dirty: "cp-dirty-v1", today: "cp-today-v1", goodreads: "cp-goodreads-v1" };
   const DAILY_MAX = 7;
   const THOUGHTS_ID = "src_my-thoughts";
@@ -30,7 +29,7 @@
   const lsGet = (k, fallback) => { try { const v = ls().getItem(k); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } };
   let cacheError = false;
   const lsSet = (k, v) => { try { ls().setItem(k, JSON.stringify(v)); cacheError = false; return true; } catch (e) { cacheError = true; return false; } };
-  const token = () => { try { return ls().getItem(TOKEN_KEY); } catch (e) { return null; } };
+  const { token, listDir, getText, getJson: getRaw, syncFile } = Store;
   const nowIso = () => new Date().toISOString();
   const pad = n => String(n).padStart(2, "0");
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -101,14 +100,12 @@
   let shas = lsGet(K.shas, {});         // repo path -> blob sha last seen
   let dirty = lsGet(K.dirty, { sources: [], review: false });
   const listeners = new Set();
-  let status = { state: token() ? "idle" : "setup", text: token() ? "" : "Needs sync set up" };
 
   const emit = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
   const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
   const statusListeners = new Set();
   const onStatus = fn => { statusListeners.add(fn); return () => statusListeners.delete(fn); };
-  function setStatus(state, text) { status = { state, text }; statusListeners.forEach(fn => { try { fn(status); } catch (e) {} }); }
-  const getStatus = () => status;
+  const getStatus = () => syncer.status();
 
   function persist() {
     lsSet(K.sources, sources); lsSet(K.review, review); lsSet(K.shas, shas); lsSet(K.dirty, dirty);
@@ -585,84 +582,7 @@
   }
   const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 
-  // ---------- GitHub contents API ----------
-  const toB64 = s => { const bytes = new TextEncoder().encode(s); let out = ""; for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(out); };
-  const enc = p => p.split("/").map(encodeURIComponent).join("/");
-  const gh = (path, opts = {}, raw = false) => (opts.method && opts.method !== "GET" && (head = null), fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${enc(path)}`, {
-    cache: "no-store", ...opts,
-    headers: { Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
-  }));
-  const fail = res => { throw new Error(res.status === 401 || res.status === 403 ? "setup" : "http"); };
-
-  // "Has anything changed?" in one tiny request: the repository's latest commit (a quick 304 when it hasn't
-  // moved). A folder listed at that same commit can't have changed since, so an unchanged repository costs
-  // one request per sync instead of one per folder (sources, voice inbox, saved quotes). Any write from
-  // here forgets the commit, so the next listing asks GitHub again.
-  const HEAD_KEY = "cp-head-v1", DIRS_KEY = "cp-dirs-v1";
-  let head = null;                       // latest commit, as checked at the start of this sync
-  let dirMemo = lsGet(DIRS_KEY, {});     // folder -> { head, entries: [[name, sha]] }
-  async function checkHead() {
-    head = null;
-    try {
-      const last = lsGet(HEAD_KEY, null);
-      const res = await fetch(`https://api.github.com/repos/${STATE_REPO}/commits/HEAD`, {
-        cache: "no-store",
-        headers: { Accept: "application/vnd.github.sha", Authorization: `Bearer ${token()}`, ...(last ? { "If-None-Match": `"${last}"` } : {}) },
-      });
-      if (res.status === 304 && last) head = last;
-      else if (res.ok) {
-        const sha = (await res.text()).trim();
-        if (/^[0-9a-f]{40}$/.test(sha)) { head = sha; lsSet(HEAD_KEY, sha); }
-      }
-    } catch (e) { /* folders are listed as before */ }
-    return head;
-  }
-
-  // name -> blob sha for the files in a folder (empty if the folder doesn't exist yet).
-  async function listDir(path) {
-    const memo = dirMemo[path], at = head;
-    if (at && memo && memo.head === at) return new Map(memo.entries);
-    const map = await listDirFresh(path);
-    if (at && head === at) { dirMemo[path] = { head: at, entries: [...map] }; lsSet(DIRS_KEY, dirMemo); }
-    return map;
-  }
-  async function listDirFresh(path) {
-    const res = await gh(path);
-    if (res.status === 404) {
-      // Missing folder, or no access to the repository: probe the repository itself.
-      const repo = await fetch(`https://api.github.com/repos/${STATE_REPO}`, { cache: "no-store", headers: { Authorization: `Bearer ${token()}` } });
-      if (!repo.ok) throw new Error("setup");
-      return new Map();
-    }
-    if (!res.ok) fail(res);
-    const list = await res.json();
-    return new Map((Array.isArray(list) ? list : []).filter(e => e.type === "file").map(e => [e.name, e.sha]));
-  }
-  // Raw media type: works however large the file grows (the JSON form stops at 1 MB).
-  async function getRaw(path) {
-    const res = await gh(path, {}, true);
-    if (!res.ok) fail(res);
-    return JSON.parse(await res.text());
-  }
-
-  // Plain files in the private repository (the voice-note inbox and voice.json use these).
-  async function getText(path) {
-    const res = await gh(path, {}, true);
-    if (!res.ok) fail(res);
-    return res.text();
-  }
-  async function putFile(path, text, sha, message) {
-    const res = await gh(path, { method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: message || "Commonplace sync", content: toB64(text), ...(sha ? { sha } : {}) }) });
-    if (res.status === 409 || res.status === 422) return { conflict: true };
-    if (!res.ok) fail(res);
-    return { sha: (await res.json()).content.sha };
-  }
-  async function deleteFile(path, sha, message) {
-    const res = await gh(path, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: message || "Commonplace sync", sha }) });
-    return res.ok || res.status === 404;
-  }
-
+  // ---------- sync with the private repository (store.js) ----------
   async function pull() {
     const [rootDir, srcDir] = await Promise.all([listDir(ROOT), listDir(`${ROOT}/sources`)]);
     let changed = false;
@@ -702,86 +622,39 @@
     applyGoodreads();
   }
 
-  async function pushSource(id, dir) {
+  const sourceFile = id => {
     const path = `${ROOT}/sources/${id}.json`;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const sha = dir.get(`${id}.json`);
-      // Someone else (another device) wrote since we last looked: merge, never overwrite.
-      if (sha && sha !== shas[path]) {
-        const remote = await getRaw(path);
-        remote.deleted = remote.deleted || {};
-        sources[id] = mergeSource(sources[id], remote); shas[path] = sha; persist(); emit();
-      }
-      const stamp = sources[id].updated;
-      const res = await gh(path, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "Commonplace sync", content: toB64(JSON.stringify(canonSource(sources[id]))), ...(sha ? { sha } : {}) }),
-      });
-      if (res.ok) {
-        const body = await res.json();
-        shas[path] = body.content.sha; dir.set(`${id}.json`, body.content.sha);
-        if (sources[id].updated === stamp) dirty.sources = dirty.sources.filter(x => x !== id);
-        persist();
-        return;
-      }
-      if (res.status === 409 || res.status === 422) { const fresh = await listDir(`${ROOT}/sources`); dir.clear(); fresh.forEach((v, k) => dir.set(k, v)); continue; }
-      fail(res);
-    }
-    throw new Error("http");
-  }
-  async function pushReview() {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const sha = (await listDir(ROOT)).get("review.json");
-      if (sha && sha !== shas[REVIEW_PATH]) { review = mergeReview(review, await getRaw(REVIEW_PATH)); shas[REVIEW_PATH] = sha; persist(); }
-      const snapshot = JSON.stringify(review);
-      const res = await gh(REVIEW_PATH, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "Commonplace review", content: toB64(snapshot), ...(sha ? { sha } : {}) }),
-      });
-      if (res.ok) {
-        shas[REVIEW_PATH] = (await res.json()).content.sha;
-        if (JSON.stringify(review) === snapshot) dirty.review = false;
-        persist();
-        return;
-      }
-      if (res.status === 409 || res.status === 422) continue;
-      fail(res);
-    }
-    throw new Error("http");
-  }
+    return {
+      path, message: "Commonplace sync", sha: () => shas[path], setSha: sha => { if (sha) shas[path] = sha; else delete shas[path]; },
+      text: () => JSON.stringify(canonSource(sources[id])),
+      take: remote => { remote.deleted = remote.deleted || {}; sources[id] = mergeSource(sources[id], remote); emit(); },
+      dirty: () => dirty.sources.includes(id), clean: () => { dirty.sources = dirty.sources.filter(x => x !== id); }, keep: persist,
+    };
+  };
+  const reviewFile = {
+    path: REVIEW_PATH, message: "Commonplace review", sha: () => shas[REVIEW_PATH], setSha: sha => { if (sha) shas[REVIEW_PATH] = sha; else delete shas[REVIEW_PATH]; },
+    text: () => JSON.stringify(review), take: remote => { review = mergeReview(review, remote); },
+    dirty: () => dirty.review, clean: () => { dirty.review = false; }, keep: persist,
+  };
 
-  let busy = false, again = false, timer = null;
-  function scheduleFlush(ms) {
-    clearTimeout(timer);
-    timer = setTimeout(() => { sync(); }, ms);
-  }
   const pendingCount = () => dirty.sources.length + (dirty.review ? 1 : 0);
-  // Pull what other devices wrote, then send what's waiting here. Safe to call any time.
-  async function sync() {
-    clearTimeout(timer);
-    if (!token()) return setStatus("setup", "Needs sync set up");
-    if (busy) { again = true; return; }
-    busy = true;
-    try {
-      setStatus("syncing", "Syncing…");
-      await checkHead();
+  // Pull what other devices wrote, then send what's waiting here.
+  const syncer = Store.syncer({
+    pending: () => pendingCount() > 0,
+    done: () => (cacheError ? "Synced (this device is full)" : "Synced ✓"),
+    onStatus: status => statusListeners.forEach(fn => { try { fn(status); } catch (e) {} }),
+    async run() {
       await pull();
+      dirty.sources = dirty.sources.filter(id => sources[id]);
       if (dirty.sources.length) {
         const dir = await listDir(`${ROOT}/sources`);
-        for (const id of [...dirty.sources]) if (sources[id]) await pushSource(id, dir); else dirty.sources = dirty.sources.filter(x => x !== id);
+        for (const id of [...dirty.sources]) await syncFile(sourceFile(id), dir.get(`${id}.json`));
       }
-      if (dirty.review) await pushReview();
+      if (dirty.review) await syncFile(reviewFile, (await listDir(ROOT)).get("review.json"));
       persist();
-      setStatus("synced", cacheError ? "Synced (this device is full)" : "Synced ✓");
-    } catch (e) {
-      if (e.message === "setup") setStatus("setup", "Sync needs setup");
-      else if (!navigator.onLine || e instanceof TypeError) setStatus("offline", pendingCount() ? "Offline: saved on this device, will sync" : "Offline");
-      else setStatus("error", "Sync failed: will retry");
-    } finally {
-      busy = false;
-      if (again) { again = false; scheduleFlush(1500); }
-    }
-  }
+    },
+  });
+  const sync = () => syncer.sync(), scheduleFlush = ms => syncer.soon(ms);   // safe to call any time
 
   // ---------- covers ----------
   let lookupFailed = false;   // a request failed (offline, blocked): "no cover found" isn't certain then
@@ -841,15 +714,7 @@
 
   async function init() {
     tidyTitles();
-    if (!token()) return setStatus("setup", "Needs sync set up");
     await sync();
-  }
-
-  // Send anything waiting when the page is hidden or the network comes back.
-  if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", () => { if (document.hidden) { if (pendingCount()) sync(); } else if (token()) sync(); });
-    window.addEventListener("online", () => sync());
-    window.addEventListener("pagehide", () => { if (pendingCount()) sync(); });
   }
 
   return {
@@ -864,7 +729,7 @@
     // covers
     findCover, coverCandidates, fillCovers,
     // pure helpers (also used by the Kindle importer and tests)
-    repo: { root: ROOT, listDir, getText, putFile, deleteFile },
+    repo: { root: ROOT, listDir, getText, putFile: Store.putFile, deleteFile: Store.deleteFile },
     sourceIdFor, highlightId, norm, normTag, locRange, mergeSource, mergeReview, canonSource, todayStr, addDays,
     _reset(state) { sources = state.sources || {}; review = state.review || {}; shas = {}; dirty = { sources: [], review: false }; },
   };

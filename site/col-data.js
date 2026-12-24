@@ -21,10 +21,8 @@
   else root.COL = api;
 })(this, function () {
   "use strict";
-  const STATE_REPO = "custerdomecreative/my-youtube-state";
   const FILES = { games: "games/collecting.json", prices: "games/collecting-prices.json" };
-  const LS = { games: "col-games-v1", prices: "col-prices-v1", dirty: "col-dirty-v1" };
-  const TOKEN_KEY = "gh-token-v1";
+  const LS = { games: "col-games-v1", sha: "col-games-sha-v1", prices: "col-prices-v1", dirty: "col-dirty-v1" };
   const PRIORITIES = ["Top 20", "High", "Medium", "Low", "No Hardware"];
   const PLATFORMS = ["Switch", "Switch 2", "PS5", "PS4", "PS3", "PS2", "PS1", "Xbox", "SNES", "N64", "GameCube", "Wii", "Wii U", "Game Boy", "GBA", "DS", "3DS", "Mega Drive", "Dreamcast"];
   const NEW = new Set(["Switch", "Switch 2", "PS5", "PS4", "Xbox"]);      // still sold new
@@ -121,59 +119,34 @@
   // ---------- browser part ----------
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  const token = () => { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } };
-  let games = lsGet(LS.games, null), prices = lsGet(LS.prices, null), dirty = lsGet(LS.dirty, false), loaded = false, problem = "";
+  const { token } = Store;
+  const pricesFile = Store.file(FILES.prices, LS.prices);
+  let games = lsGet(LS.games, null), sha = lsGet(LS.sha, null), dirty = lsGet(LS.dirty, false), loaded = false, problem = "";
   const listeners = new Set();
   const emit = () => listeners.forEach(f => { try { f(); } catch (e) {} });
-  const gh = (path, opts = {}) => fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${path}`, {
-    cache: "no-store", ...opts, headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
-  });
-  const fromB64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
-  const toB64 = s => { let out = ""; for (const b of new TextEncoder().encode(s)) out += String.fromCharCode(b); return btoa(out); };
-  async function read(path) {      // { data, sha }, or null if the file isn't there
-    const res = await gh(path);
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(String(res.status));
-    const j = await res.json();
-    return { data: JSON.parse(fromB64(j.content)), sha: j.sha };
-  }
-  const keep = () => { lsSet(LS.games, games); lsSet(LS.dirty, dirty); };
-  async function save() {
-    for (let attempt = 0; dirty && attempt < 3; attempt++) {
-      const now = await read(FILES.games);
-      if (now) games = merge(games || {}, now.data);
-      const text = JSON.stringify(games, null, 1);
-      const res = await gh(FILES.games, { method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "Collecting", content: toB64(text), ...(now ? { sha: now.sha } : {}) }) });
-      if (res.status === 409 || res.status === 422) continue;      // another device wrote first: merge and try again
-      if (!res.ok) throw new Error(String(res.status));
-      if (JSON.stringify(games, null, 1) === text) dirty = false;
-      keep();
-    }
-  }
-  let saving = Promise.resolve(), timer = null;
-  const queueSave = () => { clearTimeout(timer); timer = setTimeout(() => { saving = saving.then(save).catch(() => { /* kept on this device; tried again at the next load */ }); }, 800); };
-
-  let loading = null;
-  function load() {
-    if (!token()) { loaded = true; emit(); return Promise.resolve(); }
-    if (!loading) loading = (async () => {
-      const [g, p] = await Promise.allSettled([read(FILES.games), read(FILES.prices)]);
-      if (g.status === "fulfilled" && g.value) { games = merge(games || {}, g.value.data); keep(); }
-      if (p.status === "fulfilled" && p.value) lsSet(LS.prices, prices = p.value.data);
-      problem = g.status === "rejected" ? "Couldn't reach your list just now, so this is the last copy on this device." : "";
-      loaded = true;
-      if (dirty) queueSave();
-      emit();
+  const keep = () => { lsSet(LS.games, games); lsSet(LS.sha, sha); lsSet(LS.dirty, dirty); };
+  const gamesFile = {
+    path: FILES.games, message: "Collecting", sha: () => sha, setSha: v => { sha = v; }, text: () => JSON.stringify(games, null, 1),
+    take: remote => { games = merge(games || {}, remote); }, dirty: () => dirty, clean: () => { dirty = false; }, keep,
+  };
+  const syncer = Store.syncer({
+    pending: () => dirty,
+    async run() {
+      const before = JSON.stringify(games);
+      const [mine, shops] = await Promise.allSettled([Store.shaOf(FILES.games).then(now => Store.syncFile(gamesFile, now)), pricesFile.load()]);
+      const was = problem;
+      problem = mine.status === "rejected" ? "Couldn't reach your list just now, so this is the last copy on this device." : "";
+      if (!loaded || problem !== was || shops.value || JSON.stringify(games) !== before) { loaded = true; emit(); }
       fillCovers();
-    })().finally(() => { loading = null; });
-    return loading;
-  }
+      if (mine.status === "rejected") throw mine.reason;
+    },
+  });
+  const load = () => (token() ? syncer.sync() : (loaded = true, emit(), Promise.resolve()));
   function put(id, change) {
     const old = (games || {})[id] || { id };
     games = { ...games, [id]: { ...old, ...change, t: Math.max(Date.now(), (old.t || 0) + 1) } };
     dirty = true; keep(); emit();
-    if (token()) queueSave();
+    if (token()) syncer.soon(3000);   // a few taps in a row are saved together
   }
   function add(fields) {
     const id = "c-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -188,23 +161,22 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function check(id) {
     const g = games && games[id];
-    if (!g || !token() || checking.get(id) === "looking" || looked(g, prices)) return;
+    if (!g || !token() || checking.get(id) === "looking" || looked(g, pricesFile.get())) return;
     const say = s => { checking.set(id, s); emit(); };
     say("looking");
     try {
-      clearTimeout(timer);
-      await (saving = saving.then(save));
+      await syncer.sync();
+      if (dirty) await syncer.sync();     // a sync already under way may have started before this game was added
+      if (dirty) throw new Error("http");
       const res = await fetch("https://api.github.com/repos/custerdomecreative/my-youtube/actions/workflows/collecting.yml/dispatches", { method: "POST",
         headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${localStorage.getItem("gh-actions-token-v1") || token()}` }, body: JSON.stringify({ ref: "main", inputs: { new: "true" } }) });
       if (!res.ok) throw new Error(String(res.status));
       for (const until = Date.now() + 5 * 60000; Date.now() < until;) {
         await sleep(8000);
-        const p = await read(FILES.prices).catch(() => null);
-        if (!p) continue;
-        lsSet(LS.prices, prices = p.data);
-        if (!games[id] || games[id].deleted || looked(games[id], prices)) return say("done");
+        try { await Store.checkHead(); if (!await pricesFile.load()) continue; } catch (e) { continue; }
+        if (!games[id] || games[id].deleted || looked(games[id], pricesFile.get())) return say("done");
       }
-    } catch (e) { saving = Promise.resolve(); if (dirty) queueSave(); }
+    } catch (e) { /* the daily check finds them */ }
     say("later");
   }
 
@@ -230,7 +202,7 @@
 
   return {
     ...pure, load, put, add, find, check, checking: id => checking.get(id) || "", today, onChange: f => { listeners.add(f); return () => listeners.delete(f); },
-    games: digital => view(games, prices, digital), prices: () => prices, hasList: () => !!games && Object.keys(games).length > 0,
+    games: digital => view(games, pricesFile.get(), digital), prices: pricesFile.get, hasList: () => !!games && Object.keys(games).length > 0,
     isLoaded: () => loaded, hasToken: () => !!token(), problem: () => problem,
   };
 });
