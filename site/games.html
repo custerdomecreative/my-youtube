@@ -76,6 +76,7 @@
           <button class="tab" data-view="later" aria-pressed="false">Later<span class="count" id="ncount-later"></span></button>
           <button class="tab" data-view="all" aria-pressed="false">All<span class="count" id="ncount-all"></span></button>
         </div>
+        <select class="channel-filter" id="nsource" aria-label="Filter by source"></select>
       </div>
       <div class="bulk" id="nbulk" hidden><button class="tick" id="nmark-all"></button></div>
       <div class="warn" id="nwarn" hidden></div>
@@ -253,11 +254,21 @@
   };
   let nView = "new", stories = [], encrypted = null, newsReady = false;
   const nIsLater = id => ns.later.some(s => s.id === id);
+  // The source picker (remembered on this device, like News's) narrows every tab, the counts and "Mark all".
+  let nSource = load("games-news-source-v1", "");
+  const nBySource = list => (nSource ? list.filter(s => s.source === nSource) : list);
   function nInView(name) {
-    if (name === "new") return stories.filter(s => !ns.read.has(s.id) && !nIsLater(s.id));
-    if (name === "later") return ns.later;
-    return stories;
+    if (name === "new") return nBySource(stories.filter(s => !ns.read.has(s.id) && !nIsLater(s.id)));
+    if (name === "later") return nBySource(ns.later);
+    return nBySource(stories);
   }
+  function nBuildSourceMenu() {
+    const names = [...new Set([...stories, ...ns.later].map(s => s.source))].sort();
+    if (nSource && !names.includes(nSource)) nSource = "";
+    $("nsource").replaceChildren(el("option", { value: "", textContent: "All sources" }), ...names.map(n => el("option", { value: n, textContent: n })));
+    $("nsource").value = nSource;
+  }
+  $("nsource").addEventListener("change", e => { nClearUndo(); nSource = e.target.value; store("games-news-source-v1", nSource); nRender(); });
   const nBelongs = s => nInView(nView).some(x => x.id === s.id);
   function nSetView(name) {
     nView = name; nClearUndo();
@@ -310,6 +321,7 @@
     $("unlock").hidden = true;
     $("news-app").hidden = false;
     newsReady = true;
+    nBuildSourceMenu();
     nRender();
     openStory();
   }
@@ -318,6 +330,7 @@
   function openStory() {
     const id = params.get("story");
     if (!id) return;
+    if (nSource) { nSource = ""; nBuildSourceMenu(); }   // a linked story shows whatever its source
     const find = () => document.querySelector(`#nlist [data-id="${CSS.escape(id)}"]`);
     let node = find();
     for (const name of ["new", "later", "all"]) {
