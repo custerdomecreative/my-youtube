@@ -18,6 +18,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="news.css">
+<script src="keep.js"></script>
 <script src="sync.js"></script>
 <script src="datacache.js"></script>
 <script src="toolbar.js"></script>
@@ -220,14 +221,15 @@
     if (e.src === "voice" && e.raw && e.text && e.text !== e.raw) kids.push(el("details", { className: "raw" }, [el("summary", { textContent: "As spoken" }), document.createTextNode(e.raw)]));
     box.replaceChildren(...kids);
     edit.addEventListener("click", () => {
-      const ta = el("textarea", { value: e.text || e.raw });
+      const key = `journal-edit:${e.id}`, ta = Keep.draft(key, el("textarea", { value: e.text || e.raw, ariaLabel: "Edit note" }));
       const save = el("button", { className: "tick", type: "button", textContent: "Save" });
       const cancel = el("button", { className: "tick", type: "button", textContent: "Cancel" });
       box.replaceChildren(ta, el("div", { className: "row" }, [save, cancel]));
       ta.focus();
-      save.addEventListener("click", () => { if (ta.value.trim()) GM.setText(e.id, ta.value); else renderPlaying(); });
-      cancel.addEventListener("click", renderPlaying);
+      save.addEventListener("click", () => { Keep.drop(key); ta.blur(); if (ta.value.trim()) GM.setText(e.id, ta.value); renderPlaying(); });
+      cancel.addEventListener("click", () => { Keep.drop(key); ta.blur(); renderPlaying(); });
     });
+    if (Keep.has(`journal-edit:${e.id}`)) edit.click();   // an edit that wasn't finished: open it again
     del.addEventListener("click", () => {
       GM.remove(e.id);
       toastUndo("Note deleted", () => GM.restore(e.id));
@@ -235,9 +237,9 @@
     return box;
   }
   function addNoteEl(slug) {
-    const ta = el("textarea", { placeholder: "A thought about where you're up to…", ariaLabel: "Add a note" });
+    const key = `journal:${slug}`, ta = Keep.draft(key, el("textarea", { placeholder: "A thought about where you're up to…", ariaLabel: "Add a note" }));   // shared with Today's note box
     const save = el("button", { className: "tick", type: "button", textContent: "Add note" });
-    save.addEventListener("click", () => { if (GM.addTyped(slug, ta.value)) ta.value = ""; });
+    save.addEventListener("click", () => { if (!GM.addTyped(slug, ta.value)) return; Keep.drop(key); ta.value = ""; ta.blur(); });
     return el("div", { className: "add-note" }, [ta, el("div", { className: "row" }, [save])]);
   }
   function gameBlock(g, playingNow) {

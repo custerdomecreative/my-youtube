@@ -39,12 +39,11 @@
   box.append(updated, btn);
 
   let polling = false;
-  // A video open (playing or paused) or an article being read: never reload
-  // under it. Offer the new data on the button instead.
-  const busy = () => document.querySelector(".player iframe, .reader, .pseudo-fs");
+  // A video open (playing or paused), an article being read or something being typed (keep.js): never
+  // reload under it. Offer the new data on the button instead.
   let offered = false;
   function reloadOrOffer(label = "↻ New videos ready, tap to show") {
-    if (!busy()) return location.reload();
+    if (!Keep.busy()) return location.reload();
     offered = true;
     btn.disabled = false;
     btn.classList.add("attention");
@@ -215,7 +214,7 @@
   }
 
   btn.addEventListener("click", async () => {
-    if (offered) return location.reload();
+    if (offered) return Keep.okToReload() && location.reload();
     if (!get(KEYS.token)) {
       const token = prompt(
         "Paste your GitHub update token. It's stored on this device only.\n\n" +

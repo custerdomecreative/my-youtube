@@ -6,6 +6,11 @@
   const { load, store } = NewsCore;
   const K = { platform: "col-platform-v1" };
   let platform = load(K.platform, ""), editing = null, fresh = null, justGot = null, adding = false, undo = null, undoTimer = null;
+  // An open form is kept as it is through redraws (prices arriving, another device syncing) until it's closed.
+  const forms = new Map(), inUse = new Set();
+  const keepForm = (key, make) => { inUse.add(key); if (!forms.has(key)) forms.set(key, make()); return forms.get(key); };
+  const openForms = () => JSON.stringify([editing, justGot, adding]);
+  let drawn = "";
   const shops = new Set();      // games whose other shops are showing
   const node = (tag, props, ...kids) => el(tag, props || {}, kids.flat().filter(k => k != null && k !== false && k !== "").map(k => (typeof k === "string" ? document.createTextNode(k) : k)));
   const link = (href, text, cls = "") => node("a", { href, target: "_blank", rel: "noopener", className: cls }, text);
@@ -82,8 +87,8 @@
   function row(g) {
     const kids = [node("h3", {}, g.title), node("div", { className: "sub" }, [(g.platforms || []).join(", "), g.digital === "loved" ? "Loved it digitally" : "", g.hit ? g.priority : ""].filter(Boolean).join(" · "))];
     const frame = () => node("article", { className: "wl-game" }, cover(g), node("div", { className: "wl-text" }, kids));
-    if (editing === g.id) { kids.push(editForm(g)); return frame(); }
-    if (justGot === g.id) { kids.push(paidForm(g)); return frame(); }
+    if (editing === g.id) { kids.push(keepForm(`edit:${g.id}`, () => editForm(g))); return frame(); }
+    if (justGot === g.id) { kids.push(keepForm(`paid:${g.id}`, () => paidForm(g))); return frame(); }
     if (g.best) kids.push(node("div", { className: "wl-price" }, node("a", { href: g.best.url, target: "_blank", rel: "noopener" }, node("strong", {}, PW.euro(g.best.price)), ` at ${g.best.label}`), g.best.delivery ? node("span", { className: "sub" }, `+ ${PW.euro(g.best.delivery)} delivery`) : null));
     if (g.best && g.best.detail) kids.push(node("div", { className: "sub" }, g.best.detail));
     if (g.price != null) kids.push(node("div", { className: g.hit ? "wl-cut" : "sub" }, `${g.hit ? "At or under your" : "Your"} price: ${PW.euro(g.price)}`));
@@ -162,7 +167,8 @@
   }
   function render(force) {
     const at = document.activeElement;
-    if (force !== true && box.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) && at.closest("form")) return;   // don't wipe what's being typed
+    if (force !== true && drawn === openForms() && box.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) && at.closest("form")) return;   // don't take the keyboard away mid-word
+    inUse.clear(); drawn = openForms();
     if (!COL.hasList() && !adding) {
       const [head, text] = !COL.hasToken() ? ["Sync isn't set up on this device.", "Set it up in Watch and your list shows up here."]
         : COL.isLoaded() ? ["Nothing on the list yet.", COL.problem() || "Add the first game you want for the shelf."] : ["Loading…", ""];
@@ -186,9 +192,10 @@
     const total = COL.spent(g.shelf), nohw = g.want.find(([p]) => p === "No Hardware")[1];
     box.replaceChildren(...[COL.problem() ? node("div", { className: "warn" }, COL.problem()) : null,
       undo ? node("div", { className: "col-undo", role: "status" }, undo.text + " ", button("Undo", "tick", () => { const u = undo; undo = null; clearTimeout(undoTimer); u.back(); render(true); })) : null,
-      adding ? addForm() : node("div", { className: "toolbar wl-bar" }, button("Add a game", "tick", () => { adding = true; render(true); const i = box.querySelector(".col-add input"); if (i) i.focus(); }), pick),
+      adding ? keepForm("add", addForm) : node("div", { className: "toolbar wl-bar" }, button("Add a game", "tick", () => { adding = true; render(true); const i = box.querySelector(".col-add input"); if (i) i.focus(); }), pick),
       ...section("At your price", g.hit), ...section("Trying digitally", g.trying), ...g.want.filter(([p]) => p !== "No Hardware").flatMap(([p, list]) => section(p, list)),
       fold("f-nohw", "No hardware yet", nohw.map(row)), fold("f-shelf", total ? `On your shelf, ${PW.euro(total)} spent` : "On your shelf", g.shelf.map(shelfRow)), footer()].filter(Boolean));
+    for (const key of forms.keys()) if (!inUse.has(key)) forms.delete(key);
   }
   COL.onChange(render);
   PW.onChange(render);      // digital prices arrive with the Prices tab's files

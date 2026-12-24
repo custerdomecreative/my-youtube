@@ -20,7 +20,6 @@
   // Commonplace Book is the healthy alternative to scrolling, so it opts out (<html data-no-block>).
   const isBlocked = () => !document.documentElement.hasAttribute("data-no-block") && blockedUntil() > Date.now();
   const fmt = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const busy = () => document.querySelector(".player iframe, .reader, .pseudo-fs");
 
   // --- Block ---
   // Applied before the page draws, so there's no flash of content.
@@ -102,7 +101,7 @@
       const flag = `reloaded-for-${latest}`;
       let tried = false;
       try { tried = !!sessionStorage.getItem(flag); sessionStorage.setItem(flag, "1"); } catch (e) {}
-      if (!tried && (onOpen || !busy())) return reloadFresh();
+      if (!tried && (onOpen ? !Keep.typing() : !Keep.busy())) return reloadFresh();   // typing can start while this was checking
       flagNewVersion();
     } catch (e) { /* offline: check again later */ }
   }
@@ -175,7 +174,7 @@
 
     const reloadBtn = h("button", { type: "button", className: "chrome-btn icon reload js-reload", title: "Reload app (get the latest version)" }, ICONS.sync);
     reloadBtn.setAttribute("aria-label", "Reload app");
-    reloadBtn.addEventListener("click", reloadFresh);
+    reloadBtn.addEventListener("click", () => { if (Keep.okToReload()) reloadFresh(); });
 
     const menuBtn = h("button", { type: "button", className: "chrome-btn menu js-flag", id: "menu-btn" }, `${ICONS.menu}<span class="lbl">Menu</span>`);
     menuBtn.setAttribute("aria-label", "Menu");
@@ -187,7 +186,7 @@
     panel.setAttribute("aria-label", "Menu");
     const status = h("div", { className: "menu-status", role: "status" });
     const reloadItem = h("button", { type: "button", className: "menu-item" }, `${ICONS.sync}<span class="js-reload-label">Reload app</span>`);
-    reloadItem.addEventListener("click", () => { reloadItem.classList.add("spinning"); reloadFresh(); });
+    reloadItem.addEventListener("click", () => { if (!Keep.okToReload()) return; reloadItem.classList.add("spinning"); reloadFresh(); });
     const blockItem = h("button", { type: "button", className: "menu-item" }, `${ICONS.block}<span>Block 1 hr</span>`);
     blockItem.addEventListener("click", () => { closeMenu(); startBlock(); });
     panel.append(status, reloadItem, blockItem);
