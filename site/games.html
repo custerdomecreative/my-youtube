@@ -42,6 +42,35 @@
   .pick-game { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .hint { color: var(--muted); font-size: 14px; }
   .hint code { font-size: 13px; }
+  /* Prices */
+  html .wl-bar { flex-flow: row nowrap; gap: 8px; }
+  .wl-bar .channel-filter { margin-left: 0; flex: 1 1 0; min-width: 0; max-width: 220px; text-overflow: ellipsis; }
+  .wl-deal { display: flex; gap: 16px; margin: 6px 0 10px; padding: 16px; }
+  .wl-deal .cover { flex: none; width: 96px; height: 128px; object-fit: cover; }
+  .wl-deal h3 { font-size: 23px; }
+  .wl-acts { display: flex; flex-wrap: wrap; gap: 0 18px; }
+  .wl-had { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .wl-game { display: flex; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+  .section-label + .wl-game { border-top: 0; }
+  .wl-game .cover { flex: none; width: 66px; height: 88px; border: 1px solid var(--gold, var(--line)); padding: 3px; object-fit: cover; background: var(--surface); }
+  .wl-text { flex: 1; min-width: 0; }
+  .wl-text h3 { margin: 0 0 3px; font: 700 19px/1.2 var(--serif); overflow-wrap: anywhere; }
+  .wl-text h3 a, .wl-price a { text-decoration: none; }
+  .wl-text h3 a:hover, .wl-price a:hover { text-decoration: underline; }
+  .wl-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; font-size: 15px; }
+  .wl-price strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .wl-price s { color: var(--muted); font-size: 14px; }
+  .wl-cut { color: var(--accent); font-weight: 700; }
+  .wl-when { font-weight: 700; font-size: 15px; }
+  .wl-text .sub { margin-top: 2px; }
+  .wl-offer { white-space: nowrap; }
+  .wl-link { background: none; border: 0; padding: 8px 0 4px; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .wl-target { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+  .wl-target input { width: 84px; font: inherit; font-size: 16px; padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--r, 6px); background: var(--surface); color: var(--ink); }
+  .wl-target input[aria-invalid] { border-color: var(--danger); }
+  .wl-target .wl-link { padding: 4px 0; }
+  .wl-none { margin-top: 28px; }
+  .wl-none summary { cursor: pointer; color: var(--muted); padding: 8px 0; }
 </style>
 </head>
 <body>
@@ -51,7 +80,7 @@
     <div class="updated" id="updated"></div>
   </header>
   <nav class="switch sub" id="desk" aria-label="The Games desk">
-    <a href="games.html#playing" data-tab="playing" aria-current="page">Playing</a><a href="games.html#news" data-tab="news">News</a><a href="games.html#videos" data-tab="videos">Videos</a><a href="games.html#podcasts" data-tab="podcasts">Podcasts</a>
+    <a href="games.html#playing" data-tab="playing" aria-current="page">Playing</a><a href="games.html#news" data-tab="news">News</a><a href="games.html#videos" data-tab="videos">Videos</a><a href="games.html#podcasts" data-tab="podcasts">Podcasts</a><a href="games.html#prices" data-tab="prices">Prices</a>
   </nav>
 
   <!-- Playing: what's on the Backloggd "Playing" shelf, and the play journal -->
@@ -91,6 +120,11 @@
     <main class="list" id="klist"><p class="loading">Loading…</p></main>
   </section>
 
+  <!-- Prices: what the games on the Backloggd to-play lists cost, and when they come out (pr-data.js, prices.js) -->
+  <section id="p-prices" hidden>
+    <main id="price-list"></main>
+  </section>
+
   <!-- Videos: the games channels -->
   <section id="p-videos" hidden>
     <div class="toolbar">
@@ -115,6 +149,7 @@
 <script src="news-core.js"></script>
 <script src="player.js"></script>
 <script src="gm-data.js"></script>
+<script src="pr-data.js"></script>
 <script>
   // The Games desk: what's being played (with the play journal, gm-data.js), games news and games videos.
   // Read and watched ticks are shared with News and Watch; the Read Later and Watch Later lists are the
@@ -123,8 +158,8 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
 
-  // ---------- Tabs: Playing / News / Videos / Podcasts ----------
-  const TABS = ["playing", "news", "videos", "podcasts"];
+  // ---------- Tabs: Playing / News / Videos / Podcasts / Prices ----------
+  const TABS = ["playing", "news", "videos", "podcasts", "prices"];
   let tab = "playing";
   function showTab(name) {
     tab = name;
@@ -603,6 +638,7 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshSoon(); });
   window.addEventListener("storage", e => { if ([NK.read, NK.later, VK.watched, VK.later, "progress-v1", "favourites-v1"].includes(e.key)) refreshSoon(); });
 </script>
+<script src="prices.js"></script>
 <script src="updater.js"></script>
 </body>
 </html>

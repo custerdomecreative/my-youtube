@@ -87,7 +87,7 @@
 .reading .by.said { font-style: italic; color: var(--ink); }
 .reading + .reading { margin-top: 16px; }
 /* games on the front page */
-#gnews { margin-top: 32px; }
+#gnews, #wish { margin-top: 32px; }
 
 .add-note { margin-top: 4px; font-size: 13px; }
 .add-note button.link { background: none; border: 0; padding: 4px 0; font: 700 14px var(--sans); color: var(--accent); cursor: pointer; }
