@@ -77,7 +77,7 @@ unread issue from the last week.
 
 ## Games desk
 
-`games.html` has four tabs:
+`games.html` has five tabs:
 
 - **Playing**: the games on the Backloggd "Playing" shelf (user `custerdome`), from
   `playing.json` at the top of this repository, which the update job publishes as
@@ -99,11 +99,31 @@ unread issue from the last week.
 - **Podcasts**: `gamepods-feeds.json` (Triple Click, which opens in Apple Podcasts),
   fetched by `scripts/fetch_news.py gamepods` into `gamepods-news.enc.json`. Same
   format as `listen-feeds.json`; played ticks are shared with Podcasts & Newsletters.
+- **Prices**: what the games on two Backloggd to-play lists (Classics To Play and Modern
+  Games to Play) cost in Ireland, and when the unreleased ones come out (below).
 
 Read and watched ticks are shared with News and Watch; Read Later and Watch Later
 are the Games ones (`games-news-later-v1`, `games-later-v1`), synced like the rest.
 Videos from these channels saved in Watch before the move are brought over the
 first time the Games desk opens.
+
+### Prices (`site/prices.js`, `site/pr-data.js`)
+
+The *Game prices* workflow (`prices.yml`, once a day, or run it by hand from Actions) runs
+`scripts/prices.py`, which checks Steam, the PlayStation Store and the Nintendo eShop. Its
+files are in `games/` in the private state repository:
+
+- `pricelist.json`: the games, copied from Backloggd by the weekly Claude task, with pins
+  where a store needs one (the top of `prices.py` lists them). PlayStation games always
+  need theirs, because that store's search can't be read.
+- `prices.json`: today's prices, sale end dates, release dates, and each price change since
+  the check began. A store that can't be reached keeps its last prices, and the page says so.
+- `prices-mine.json`: set in the app. **Set your price** puts a game at the top once it costs
+  that or less; **I have it** takes a game out and, on the day's deal, brings up the next one.
+
+Today shows one game on sale under **On sale from your lists**, and for three days any price
+drop, new release date or game that has come out. The logs are public, so the script prints
+counts only. Tests: `python3 tests/prices_test.py` and `node tests/pr-data.test.js`.
 
 ### The play journal (`site/gm-data.js`)
 

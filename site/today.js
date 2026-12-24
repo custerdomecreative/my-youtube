@@ -263,6 +263,30 @@
     box.replaceChildren(...blocks);
   }
 
+  // ---------- Prices on his to-play lists (pr-data.js) ----------
+  // One game on sale to put forward, with a way past it when he has it already; under it, anything that has happened
+  // in the last few days: a price drop, a release date, a game coming out.
+  function renderWish() {
+    const box = $("wish");
+    if (!window.PW) return;
+    const g = PW.deal(), items = PW.news().filter(n => !g || n.game.slug !== g.slug).slice(0, 3);
+    box.hidden = !g && !items.length;
+    if (box.hidden) return box.replaceChildren();
+    const line = (game, ...by) => el("div", { class: "reading" },
+      el("a", { href: "games.html#prices", "aria-hidden": "true", tabindex: "-1" }, coverEl({ title: game.title, cover: game.cover })), el("div", {}, el("a", { class: "t", href: "games.html#prices", text: game.title }), ...by));
+    const blocks = [kicker(g && g.hit ? "At your price" : g ? "On sale from your lists" : "From your lists")];
+    if (g) {
+      const b = g.best, ends = b.until && new Date(b.until + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+      const have = el("button", { type: "button", class: "link", text: "I have it, show another" });
+      have.addEventListener("click", () => PW.setHave(g.slug, true));
+      blocks.push(line(g, el("div", { class: "by" }, el("a", { href: b.url, target: "_blank", rel: "noopener", text: `${PW.euro(b.price)} on ${b.label}` }), `, ${b.cut}% off`),
+        el("div", { class: "by", text: [b.as, ends && `Ends ${ends}`].filter(Boolean).join(" · ") }),
+        el("div", { class: "add-note" }, have)));
+    }
+    box.replaceChildren(...blocks, ...items.map(({ game, text }) => line(game, el("div", { class: "by", text }))),
+      el("a", { class: "link-strong", href: "games.html#prices", text: "All prices and release dates →" }));
+  }
+
   // ---------- Games of the day (centre column, under Today's review) ----------
   // A game from his Backloggd to-play lists (a new one each day, round the whole list before any comes back) and
   // a game released on this day at least 10 years ago.
@@ -394,7 +418,7 @@
   }
 
   // ---------- go ----------
-  function renderAll() { renderCommonplace(); renderNews(); renderGamesNews(); renderPlaying(); renderGamesFeature(); renderListen(); renderGamesRow(); renderWatch(); }
+  function renderAll() { renderCommonplace(); renderNews(); renderGamesNews(); renderPlaying(); renderWish(); renderGamesFeature(); renderListen(); renderGamesRow(); renderWatch(); }
   renderAll();
 
   CP.onChange(() => { clearTimeout(renderAll.t); renderAll.t = setTimeout(renderCommonplace, 200); });
@@ -406,6 +430,7 @@
   loadStories("games-").then(d => { gamesNews = d; renderGamesNews(); });
   loadStories("gamepods-").then(d => { gamePods = d; renderGamesRow(); });
   DataCache.load("games-videos.json").then(d => { gamesVideos = d.videos || []; renderGamesRow(); }).catch(() => {});
+  if (window.PW) { PW.onChange(renderWish); PW.load(); }
   if (window.GM) { GM.onChange(() => { renderPlaying(); renderGamesFeature(); }); GM.loadPlaying().then(renderPlaying); GM.loadUpNext(); GM.loadBacklog(); GM.sync(); }
   DataCache.load("videos.json")
     .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
