@@ -36,6 +36,24 @@ assert two["shops"]["cex"] == {"ok": False, "at": "2026-12-24"}
 three = c.merge(want, two, {"cex": {"a": {"name": "Tunic", "price": 2500, "stock": False}}}, {}, "2026-12-26")
 assert three["games"]["a"]["history"][-1] == ["2026-12-26", "cex", 2500]
 
+# Gameshop Enter: only this game, on this platform, at the price without a code; it suggests others when it has none.
+copy = lambda name, platform, price, **k: {"name": name, "platform": platform, "price": price, "salePrice": price - 2, "url": "u", "inStock": True, "delivery": {"shipping": 8.75}, "completeness": "In box", **k}
+answer = {"ok": True, "results": [copy("Elden Ring", "PlayStation 5", 33.95), copy("Elden Ring", "PlayStation 5", 31.95), copy("Elden Ring", "PlayStation 4", 20), copy("Elden Ring Nightreign", "PlayStation 5", 10), copy("Elden Ring", "PlayStation 5", 5, inStock=False)]}
+assert c.enter_offer(answer, "Elden Ring", ["PlayStation 5"]) == {"name": "Elden Ring", "price": 3195, "stock": True, "url": "u", "delivery": 875, "detail": "In box"}
+assert c.enter_offer(answer, "Bloodborne", ["PlayStation 4"]) is None
+try:
+    c.enter_offer({"ok": False}, "x", ["y"]); raise SystemExit("a catalogue that's down isn't an empty one")
+except prices.StoreDown:
+    pass
+
+# --new: only a game not looked up yet, or one whose title or platform has changed; the others are left as they were.
+assert [g["id"] for g in c.unread(want, one)] == []
+moved = [{**want[0], "platforms": ["PS5"]}, *want[1:], {"id": "g", "title": "New", "platforms": ["PS4"]}]
+assert [g["id"] for g in c.unread(moved, one)] == ["a", "g"]
+part = c.merge(moved, one, {"enter": {"g": {"name": "New", "price": 100, "stock": True}}}, {}, "2026-12-25", {"a", "g"})
+assert part["games"]["g"]["shops"]["enter"]["price"] == 100 and part["games"]["a"]["history"] == [] and part["games"]["b"] == one["games"]["b"]
+assert part["checked"] == "2026-12-24"
+
 # A refusal stops at once, and is reported as the shop being down.
 calls = []
 def refuse(url):
@@ -44,5 +62,5 @@ def refuse(url):
 real, prices.fetch_json = prices.fetch_json, refuse
 shops, _ = c.check([games["a"], {**games["a"], "id": "a2"}], None, [{"slug": "tunic", "title": "Tunic"}])
 prices.fetch_json = real
-assert shops == {"cex": None} and len(calls) == 1
+assert shops == {"enter": None, "cex": None} and len(calls) == 2
 print("collecting: ok")
