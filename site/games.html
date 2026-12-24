@@ -69,6 +69,26 @@
   .wl-target input { width: 84px; font: inherit; font-size: 16px; padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--r, 6px); background: var(--surface); color: var(--ink); }
   .wl-target input[aria-invalid] { border-color: var(--danger); }
   .wl-target .wl-link { padding: 4px 0; }
+  @media (max-width: 480px) {      /* six tabs on a phone: closer together, and scrolling sideways if they still don't fit */
+    html #desk { overflow-x: auto; scrollbar-width: none; }
+    html #desk a { padding: 7px 4px; font-size: 13px; }
+  }
+  /* Collecting (rows are the Prices ones) */
+  .col-undo { position: fixed; z-index: 30; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); box-sizing: border-box; display: flex; gap: 12px; align-items: center; justify-content: space-between;
+    width: max-content; max-width: calc(100vw - 32px); padding: 9px 14px; border: 1px solid var(--gold); background: var(--raised); color: var(--ink); font-size: 15px; }
+  #col-list .wl-bar .tick { flex: none; }
+  .col-got { color: var(--ink); font-weight: 700; }
+  .col-shops { line-height: 1.7; }
+  .col-form { display: grid; gap: 10px; margin-top: 10px; }
+  .col-field span { display: block; margin-bottom: 3px; font-size: 13px; color: var(--muted); }
+  .col-form input, .col-form select, .col-form textarea, .col-add input { box-sizing: border-box; width: 100%; font: inherit; font-size: 16px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r, 6px); background: var(--surface); color: var(--ink); }
+  .col-form [aria-invalid] { border-color: var(--danger); }
+  .col-form .wl-acts { align-items: center; }
+  .col-add { padding: 10px 0 14px; border-bottom: 1px solid var(--line); }
+  .col-add .wl-target input { flex: 1; min-width: 0; }
+  .col-pick { display: flex; gap: 12px; align-items: center; width: 100%; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .col-pick .cover { flex: none; width: 42px; height: 56px; object-fit: cover; background: var(--surface); }
+  .col-pick .sub { display: block; }
   .wl-none { margin-top: 28px; }
   .wl-none summary { cursor: pointer; color: var(--muted); padding: 8px 0; }
 </style>
@@ -80,7 +100,7 @@
     <div class="updated" id="updated"></div>
   </header>
   <nav class="switch sub" id="desk" aria-label="The Games desk">
-    <a href="games.html#playing" data-tab="playing" aria-current="page">Playing</a><a href="games.html#news" data-tab="news">News</a><a href="games.html#videos" data-tab="videos">Videos</a><a href="games.html#podcasts" data-tab="podcasts">Podcasts</a><a href="games.html#prices" data-tab="prices">Prices</a>
+    <a href="games.html#playing" data-tab="playing" aria-current="page">Playing</a><a href="games.html#news" data-tab="news">News</a><a href="games.html#videos" data-tab="videos">Videos</a><a href="games.html#podcasts" data-tab="podcasts">Podcasts</a><a href="games.html#prices" data-tab="prices">Prices</a><a href="games.html#collecting" data-tab="collecting">Collecting</a>
   </nav>
 
   <!-- Playing: what's on the Backloggd "Playing" shelf, and the play journal -->
@@ -125,6 +145,11 @@
     <main id="price-list"></main>
   </section>
 
+  <!-- Collecting: the physical games he wants, and the ones on his shelf (col-data.js, collecting.js) -->
+  <section id="p-collecting" hidden>
+    <main id="col-list"></main>
+  </section>
+
   <!-- Videos: the games channels -->
   <section id="p-videos" hidden>
     <div class="toolbar">
@@ -150,6 +175,7 @@
 <script src="player.js"></script>
 <script src="gm-data.js"></script>
 <script src="pr-data.js"></script>
+<script src="col-data.js"></script>
 <script>
   // The Games desk: what's being played (with the play journal, gm-data.js), games news and games videos.
   // Read and watched ticks are shared with News and Watch; the Read Later and Watch Later lists are the
@@ -158,8 +184,8 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
 
-  // ---------- Tabs: Playing / News / Videos / Podcasts / Prices ----------
-  const TABS = ["playing", "news", "videos", "podcasts", "prices"];
+  // ---------- Tabs: Playing / News / Videos / Podcasts / Prices / Collecting ----------
+  const TABS = ["playing", "news", "videos", "podcasts", "prices", "collecting"];
   let tab = "playing";
   function showTab(name) {
     tab = name;
@@ -639,6 +665,7 @@
   window.addEventListener("storage", e => { if ([NK.read, NK.later, VK.watched, VK.later, "progress-v1", "favourites-v1"].includes(e.key)) refreshSoon(); });
 </script>
 <script src="prices.js"></script>
+<script src="collecting.js"></script>
 <script src="updater.js"></script>
 </body>
 </html>
