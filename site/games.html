@@ -22,6 +22,7 @@
 <script src="datacache.js"></script>
 <script src="toolbar.js"></script>
 <style>
+  .vall { margin: 2px 0 12px; font-size: 14px; } .vall a { color: inherit; font-weight: 600; }
   /* Playing: one block per game on the Backloggd "Playing" shelf, with its play journal */
   .game { padding: 18px 0 22px; border-top: 1px solid var(--line); }
   .game:first-child { border-top: 0; padding-top: 8px; }
@@ -101,7 +102,9 @@
         <button class="tab" data-view="favs" aria-pressed="false">★<span class="count" id="vcount-favs"></span></button>
         <button class="tab" data-view="all" aria-pressed="false">All<span class="count" id="vcount-all"></span></button>
       </div>
+      <select class="channel-filter" id="vchannel" aria-label="Filter by channel"></select>
     </div>
+    <p class="vall" id="vall" hidden></p>
     <div class="bulk" id="vbulk" hidden><button class="tick" id="vmark-all"></button></div>
     <div class="warn" id="vwarn" hidden></div>
     <main class="list" id="vlist"></main>
@@ -420,14 +423,38 @@
   let watched = new Set(load(VK.watched, [])), vLater = load(VK.later, []), vView = "new", videos = [], videosReady = false;
     const vIsLater = id => vLater.some(v => v.id === id);
   function vSave() { store(VK.watched, [...watched]); store(VK.later, vLater); }
+  // One channel at a time, if picked (like News' source picker). The Queue is shared with Watch, so it isn't filtered.
+  let vChannel = load("games-channel-v1", "");
   function vInView(name) {
-    if (name === "new") return videos.filter(v => !watched.has(v.id) && !vIsLater(v.id));
-    if (name === "later") return vLater;
     if (name === "queue") return getQueue();   // Watch videos too: there's one queue
-    if (name === "playing") return getPlaying().filter(v => isGames(v) && !watched.has(v.id));
-    if (name === "favs") return getFavourites().filter(isGames).reverse();   // newest first
-    return videos;
+    const list = name === "new" ? videos.filter(v => !watched.has(v.id) && !vIsLater(v.id))
+      : name === "later" ? vLater
+      : name === "playing" ? getPlaying().filter(v => isGames(v) && !watched.has(v.id))
+      : name === "favs" ? getFavourites().filter(isGames).reverse()   // newest first
+      : videos;
+    return vChannel ? list.filter(v => v.channel === vChannel) : list;
   }
+  function vBuildChannelMenu() {
+    const names = [...new Set([...videos, ...vLater, ...getPlaying().filter(isGames), ...getFavourites().filter(isGames)].map(v => v.channel).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+    if (vChannel && !names.includes(vChannel)) vChannel = "";
+    $("vchannel").replaceChildren(el("option", { value: "", textContent: "All channels" }), ...names.map(n => el("option", { value: n, textContent: n })));
+    $("vchannel").value = vChannel;
+    vAllLink();
+  }
+  // With a channel picked, a link to its whole back catalogue (Watch › Channels, where games channels are listed too).
+  let catalog = null;
+  async function vAllLink() {
+    const box = $("vall");
+    if (!vChannel) { box.hidden = true; return; }
+    if (!catalog) catalog = fetch(`catalog/index.json?t=${Date.now()}`, { cache: "no-store" }).then(r => r.json()).catch(() => null);
+    const index = await catalog, name = vChannel;
+    const c = index && (index.channels || []).find(x => x.name === name);
+    if (name !== vChannel) return;
+    box.replaceChildren(...(c ? [el("a", { href: `watch.html#channels/${encodeURIComponent(c.id)}`, textContent: `All ${c.count ? c.count + " " : ""}videos from ${name} →` })] : []));
+    box.hidden = !c;
+  }
+  $("vchannel").addEventListener("change", e => { vClearUndo(); vChannel = e.target.value; store("games-channel-v1", vChannel); vAllLink(); vRender(); });
   const vBelongs = v => vInView(vView).some(x => x.id === v.id);
   function vSetView(name) {
     vView = name; vClearUndo();
@@ -512,6 +539,7 @@
     if (!id) return;
     const find = () => document.querySelector(`#vlist [data-id="${CSS.escape(id)}"]`);
     let node = find();
+    if (!node && vChannel) { vChannel = ""; vBuildChannelMenu(); vRender(); node = find(); }   // a linked video shows whatever its channel
     for (const name of ["later", "new", "playing", "favs", "all"]) {
       if (node) break;
       vSetView(name); vRender(); node = find();
@@ -548,6 +576,7 @@
       $("updated").textContent = data.updated ? `Updated ${ago(data.updated)}` : "";
       if (data.errors && data.errors.length) { $("vwarn").textContent = `Couldn't refresh: ${data.errors.join(", ")}`; $("vwarn").hidden = false; }
       if (watched.size > 5000) { watched = new Set([...watched].slice(-5000)); vSave(); }
+      vBuildChannelMenu();
       vRender();
       openVideo();
       videosReady = true;
