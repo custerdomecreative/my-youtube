@@ -97,12 +97,27 @@
     draw();
   }
 
+  // GitHub skips most of its own scheduled runs, so the phone can start one on time instead.
+  function onTime() {
+    const code = t => node("code", {}, t), li = (...kids) => node("li", {}, ...kids);
+    return node("details", { className: "set-row set-more" }, node("summary", {}, "Have the paper ready before you open it (iPhone)"),
+      node("p", { className: "sub" }, "GitHub skips most of the updates it's asked to run on a schedule. Your iPhone can start one at the times you pick, with nothing to tap."),
+      node("ol", { className: "set-steps" },
+        li("Make a GitHub token for it: tap ", node("strong", {}, "Start updates"), " above for the link and steps. If you've just made one for this device, use the same one."),
+        li("Shortcuts app → + → name it ", node("strong", {}, "Update The Margin"), "."),
+        li("Add ", node("strong", {}, "Get Contents of URL"), ". URL: ", code("https://api.github.com/repos/custerdomecreative/my-youtube/actions/workflows/update.yml/dispatches"), "."),
+        li("Method: POST. Headers: ", code("Authorization"), " = ", code("Bearer "), " followed by the token, and ", code("Accept"), " = ", code("application/vnd.github+json"), ". Request Body: JSON, with ", code("ref"), " (Text) = ", code("main"), "."),
+        li("Run it once. News and videos should show as just updated a few minutes later."),
+        li("Automation tab → + → ", node("strong", {}, "Time of Day"), " → about 15 minutes before you usually read, Daily, ", node("strong", {}, "Run Immediately"), " → Update The Margin. Add another for the evening if you like.")),
+      node("p", { className: "sub" }, "The token stays in the Shortcut, and it can only start jobs. If your phone is lost, delete it on GitHub."));
+  }
+
   const size = () => { let n = 0; try { for (const k of Object.keys(localStorage)) n += k.length + (localStorage.getItem(k) || "").length; } catch (e) {} return n; };
   async function draw() {
     const keys = await Promise.all(KEYS.map(keyRow)), build = document.querySelector('meta[name="build"]').content;
     box.replaceChildren(
       node("h2", { className: "section-label" }, "This device"), node("p", { className: "sub" }, "Kept on this device only. Each new device needs them once."), ...keys,
-      node("h2", { className: "section-label" }, "Automatic jobs"), ...(rows ? rows.map(jobRow) : [node("p", { className: "loading" }, "Checking…")]),
+      node("h2", { className: "section-label" }, "Automatic jobs"), ...(rows ? rows.map(jobRow) : [node("p", { className: "loading" }, "Checking…")]), onTime(),
       node("h2", { className: "section-label" }, "About"),
       node("p", { className: "sub" }, `Version ${build.startsWith("__") ? "local copy" : build}. About ${(size() / 1e6).toFixed(1)} of the 5 million characters a browser allows are used on this device.`),
       node("p", { className: "sub" }, "Voice notes about games: duplicate your Voice note Shortcut, call it Game note, and change its folder to games/inbox/. Setting up the Voice note Shortcut itself is in ", node("a", { href: "commonplace.html#inbox" }, "Commonplace Book, Inbox"), "."));
