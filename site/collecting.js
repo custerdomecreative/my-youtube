@@ -144,7 +144,7 @@
     const down = names.filter(s => !s.ok).map(s => `${s.name} couldn't be checked${s.at ? `, so its prices are from ${shortDay(s.at)}` : " yet"}.`);
     const read = names.filter(s => s.ok).map(s => s.name);
     return node("p", { className: "hint" }, [read.length ? `${read.join(" and ")} prices checked ${p.checked === COL.today() ? "today" : shortDay(p.checked)}.` : "", ...down,
-      "The other shops don't allow automatic price checks, so their links open the shop."].filter(Boolean).join(" "));
+      read.length ? "The other shops' prices aren't checked, so their links open the shop." : "Shop prices aren't checked, so their links open the shop. Digital prices are checked once a day."].filter(Boolean).join(" "));
   }
   function render(force) {
     const at = document.activeElement;

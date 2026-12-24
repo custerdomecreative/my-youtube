@@ -134,8 +134,8 @@ what it cost. **Got it digitally** moves it to *Trying digitally*, which then as
 earned a physical copy. **Add a game** looks on the to-play lists, then Wikipedia, for the cover.
 
 `scripts/collecting.py` runs after `prices.py` in the *Game prices* workflow and writes
-`games/collecting-prices.json`: CeX's price and stock for each game with a CeX link, and digital
-prices for the games `prices.py` doesn't cover. Amazon, Smyths and Fangamer rule out automatic
+`games/collecting-prices.json`: digital prices for the games `prices.py` doesn't cover and, with
+`CEX_CHECK` on in the workflow (it's off), CeX's price and stock for each game with a CeX link. Amazon, Smyths and Fangamer rule out automatic
 checks in their terms, so the app only links to them. A shop that refuses the check isn't tried
 again that day. Tests: `python3 tests/collecting_test.py` and `node tests/col-data.test.js`.
 

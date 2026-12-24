@@ -7,9 +7,11 @@ writes games/collecting-prices.json there:
     games: { id: { shops: { cex: { name, price, stock, at } }, history: [[day, shop, cents]],
                    digital: { steam | ps | nintendo: an offer as in prices.json } } } }
 
-Physical copies: CeX only, one request for each game that has a CeX link. Amazon, Smyths and Fangamer don't allow
-automatic price checks in their terms, so the app only links to those. A shop that turns the check away is left
-alone for the day, and its last prices stay.
+Physical copies: CeX only, one request for each game that has a CeX link, and only with CEX_CHECK=on (prices.yml). It's
+off until Aaron decides: CeX's price lookup answers and its robots.txt doesn't rule it out, but its website puts up
+a bot check, and its terms couldn't be read (December 2026). Amazon, Smyths and Fangamer don't allow automatic price
+checks in their terms, so the app only links to those. A shop that turns the check away is left alone for the day,
+and its last prices stay.
 Digital: Steam, PlayStation and Nintendo, the way scripts/prices.py does it, for the games that aren't on his to-play
 lists already (games/pricelist.json; prices.py has those). A game here may carry the same pins as there (steam, ps,
 find).
@@ -68,7 +70,7 @@ def cex(games):
     return out
 
 
-SHOPS = {"cex": cex}
+SHOPS = {"cex": cex} if os.environ.get("CEX_CHECK") == "on" else {}
 
 
 # ---------- digital ----------
@@ -89,7 +91,7 @@ def digital_list(games, pricelist):
 def merge(games, old, shops, digital, day):
     """shops: { shop: { id: offer } | None if it was down }, digital: the same from prices.check()."""
     old = old or {}
-    data = {"checked": day, "shops": dict(old.get("shops") or {}), "games": {}}
+    data = {"checked": day, "shops": {s: v for s, v in (old.get("shops") or {}).items() if s in shops}, "games": {}}
     for shop, res in shops.items():
         data["shops"][shop] = {"ok": res is not None, "at": day if res is not None else (data["shops"].get(shop) or {}).get("at")}
     for g in games:

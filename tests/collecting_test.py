@@ -1,5 +1,6 @@
 """scripts/collecting.py: CeX's answers, which games need a digital price, and what's kept when a shop is down."""
 import os, sys
+os.environ["CEX_CHECK"] = "on"
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import collecting as c
 import prices

@@ -33,4 +33,5 @@ jobs:
         if: always()
         env:
           STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
+          CEX_CHECK: "off"      # "on" reads CeX's prices too (see the top of the script)
         run: python3 scripts/collecting.py
