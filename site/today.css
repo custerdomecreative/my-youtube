@@ -80,7 +80,6 @@
 .cont-items { list-style: none; margin: 0 auto; padding: 0 0 4px; display: flex; gap: 14px; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .cont-items::-webkit-scrollbar { display: none; }
 .cont-items li { flex: none; width: 82px; }
-.cont-items li.video { width: 164px; }
 .cont-items a { display: block; }
 .cont-items .cover { box-sizing: border-box; width: 100%; height: 108px; border: 1px solid var(--gold); padding: 3px; background: var(--surface); object-fit: cover; display: block; }
 .cont-items .cover.ph { display: flex; align-items: center; justify-content: center; text-align: center; font: 700 12px/1.15 var(--serif); overflow: hidden; }
