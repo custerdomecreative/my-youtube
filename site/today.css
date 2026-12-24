@@ -84,7 +84,7 @@
 .cont-items a { display: block; }
 .cont-items .cover { box-sizing: border-box; width: 100%; height: 108px; border: 1px solid var(--gold); padding: 3px; background: var(--surface); object-fit: cover; display: block; }
 .cont-items .cover.ph { display: flex; align-items: center; justify-content: center; text-align: center; font: 700 12px/1.15 var(--serif); overflow: hidden; }
-.cont-items .t { margin-top: 6px; font: 600 14px/1.2 var(--serif); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cont-items .t { margin-top: 6px; font: 600 14px/1.2 var(--serif); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .cont-items .by { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
 .cont-items button.link { width: 100%; min-height: 36px; background: none; border: 0; padding: 0; text-align: left; font: 700 14px var(--sans); color: var(--accent); cursor: pointer; }
 .add-note.open { max-width: 560px; margin: 8px auto 0; }
