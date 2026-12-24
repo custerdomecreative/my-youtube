@@ -1,4 +1,4 @@
-// Games > Collecting: the physical games he wants, in his order, and the ones on his shelf (col-data.js).
+// Games > Buy, For the shelf: the physical games he wants, in his order, and the ones on his shelf (col-data.js).
 (() => {
   "use strict";
   const box = document.getElementById("col-list");
@@ -117,6 +117,8 @@
   const shelfRow = g => { const n = shelfLine(g); n.dataset.find = g.id; return n; };
   const shelfLine = g => node("div", { className: "wl-had" }, node("span", {}, g.title, node("span", { className: "sub" }, ` ${[(g.platforms || [])[0], shortDay(g.got.day), g.got.paid != null ? PW.euro(g.got.paid) : ""].filter(Boolean).join(" · ")}`)),
     button("Put back", "wl-link", () => COL.put(g.id, { got: null })));
+  const FEW = 4;
+  const heading = text => node("h2", { className: "section-label" }, text);
   const section = (title, list) => (list.length ? [node("h2", { className: "section-label" }, title, node("span", { className: "count" }, String(list.length))), ...list.map(row)] : []);
 
   function offerUndo(text, back) {
@@ -167,6 +169,7 @@
       "The other shops aren't checked, so their links open the shop."].filter(Boolean).join(" "));
   }
   function render(force) {
+    if (Buy.view !== "buy" && Buy.view !== "collecting") return void box.replaceChildren();
     const at = document.activeElement;
     if (force !== true && drawn === openForms() && box.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) && at.closest("form")) return;   // don't take the keyboard away mid-word
     inUse.clear(); drawn = openForms();
@@ -179,6 +182,11 @@
     if (platform && !platforms.includes(platform)) platform = "";
     const games = all.filter(g => !platform || (g.platforms || []).includes(platform) || g.id === editing);
     // A game just ticked as bought keeps its place until what it cost is in.
+    if (Buy.q && !adding && !editing && !justGot) {
+      const found = all.filter(x => Buy.has(x.title)), wanted = found.filter(x => !x.got), had = found.filter(x => x.got);
+      Buy.count("shelf", found.length);
+      return void box.replaceChildren(...(wanted.length ? [heading("For the shelf"), ...wanted.map(row)] : []), ...(had.length ? [heading("On your shelf"), ...had.map(shelfRow)] : []));
+    }
     const g = COL.groups(games.map(x => (x.id === justGot ? { ...x, was: x.got, got: null } : x)));
     for (const list of [g.hit, g.trying, ...g.want.map(w => w[1])]) list.forEach(x => { if (x.was) x.got = x.was; });
     const pick = node("select", { className: "channel-filter", ariaLabel: "Platform" }, [["", "All platforms"], ...platforms.map(p => [p, p])].map(([v, t]) => node("option", { value: v }, t)));
@@ -190,15 +198,19 @@
       d.open = !!(box.querySelector("." + cls) || {}).open || games.some(x => x.id === editing && cls === "f-nohw" && x.priority === "No Hardware");
       return d;
     };
-    const total = COL.spent(g.shelf), nohw = g.want.find(([p]) => p === "No Hardware")[1];
+    const spent = COL.spent(g.shelf), nohw = g.want.find(([p]) => p === "No Hardware")[1];
+    // Everything shows the ones that matter now and the first few he wants most; Shelf has the whole list.
+    const short = Buy.view === "buy" && !editing && !justGot, wanted = g.want.filter(([p]) => p !== "No Hardware"), total = wanted.reduce((n, [, l]) => n + l.length, 0) + g.shelf.length + nohw.length;
+    const rest = short ? [...section("Wanted most", wanted.flatMap(([, l]) => l).slice(0, FEW)), node("a", { className: "more-row", href: "#collecting" }, `The whole shelf list (${total + g.hit.length + g.trying.length}) →`)]
+      : [...wanted.flatMap(([p, list]) => section(p, list)), fold("f-nohw", "No hardware yet", nohw.map(row)), fold("f-shelf", spent ? `On your shelf, ${PW.euro(spent)} spent` : "On your shelf", g.shelf.map(shelfRow))];
     box.replaceChildren(...[COL.problem() ? node("div", { className: "warn" }, COL.problem()) : null,
       undo ? node("div", { className: "col-undo", role: "status" }, undo.text + " ", button("Undo", "tick", () => { const u = undo; undo = null; clearTimeout(undoTimer); u.back(); render(true); })) : null,
-      adding ? keepForm("add", addForm) : node("div", { className: "toolbar wl-bar" }, button("Add a game", "tick", () => { adding = true; render(true); const i = box.querySelector(".col-add input"); if (i) i.focus(); }), pick),
-      ...section("At your price", g.hit), ...section("Trying digitally", g.trying), ...g.want.filter(([p]) => p !== "No Hardware").flatMap(([p, list]) => section(p, list)),
-      fold("f-nohw", "No hardware yet", nohw.map(row)), fold("f-shelf", total ? `On your shelf, ${PW.euro(total)} spent` : "On your shelf", g.shelf.map(shelfRow)), footer()].filter(Boolean));
+      Buy.view === "buy" ? node("h2", { className: "kicker buy-head" }, "For the shelf") : null, adding ? keepForm("add", addForm) : node("div", { className: "toolbar wl-bar" }, button("Add a game", "tick", () => { adding = true; render(true); const i = box.querySelector(".col-add input"); if (i) i.focus(); }), pick),
+      ...section("At your price", g.hit), ...section("Trying digitally", g.trying), ...rest, footer()].filter(Boolean));
     for (const key of forms.keys()) if (!inUse.has(key)) forms.delete(key);
     Tabs.reveal(box);
   }
+  Buy.onChange(() => render(true));
   COL.onChange(render);
   PW.onChange(render);      // digital prices arrive with the Prices tab's files
   render();
