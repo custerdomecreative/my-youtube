@@ -15,3 +15,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash tests/run.sh
+      # Every page, opened in the Chrome that comes with GitHub's machines.
+      - run: npm install --no-save --no-audit --no-fund playwright-core@1.66.1 && node tests/open-pages.js

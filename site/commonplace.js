@@ -655,9 +655,7 @@ completion(s ? JSON.stringify({ text: s, url: (c && c.href) || location.href, ti
         el("div", { class: "row" },
           filtered() && el("button", { class: "btn small", type: "button", text: "Clear filters", onclick: () => {
             Object.assign(s, { q: "", source: "", via: "", show: "all", shown: 40 }); s.tags.clear(); input.value = ""; drawControls(); drawFilters(); drawResults();
-          } }),
-          el("button", { class: "btn small" + (s.selecting ? " primary" : ""), type: "button", text: s.selecting ? "Done selecting" : "Select to delete",
-            onclick: () => { s.selecting = !s.selecting; s.picked.clear(); drawControls(); drawResults(); } })));
+          } })));
     }
     function drawFilters() {
       const tags = [...CP.allTags()].sort((a, b) => b[1] - a[1]).slice(0, 40);
@@ -695,7 +693,10 @@ completion(s ? JSON.stringify({ text: s, url: (c && c.href) || location.href, ti
         cards.push(highlightCard(h.id, { showSource: s.sort !== "book" && !s.source, terms, deletable: true, select }));
       }
       results.replaceChildren(
-        el("p", { class: "count-line", text: filtered() ? plural(hits.length, "result") : plural(hits.length, "highlight") }),
+        el("div", { class: "count-row" },
+          el("p", { class: "count-line", text: filtered() ? plural(hits.length, "result") : plural(hits.length, "highlight") }),
+          hits.length > 0 && el("button", { class: "quiet-btn", type: "button", text: s.selecting ? "Done selecting" : "Select to delete",
+            onclick: () => { s.selecting = !s.selecting; s.picked.clear(); drawResults(); } })),
         hits.length ? el("div", { class: "stack" }, cards)
           : el("p", { class: "hint", text: filtered() ? "Nothing matches these filters." : "No highlights yet." }),
         hits.length > s.shown && el("div", { class: "row", style: "justify-content:center; margin-top:14px" },

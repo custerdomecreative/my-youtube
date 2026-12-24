@@ -3,7 +3,7 @@ const assert = require("assert"), fs = require("fs"), path = require("path"), vm
 const code = fs.readFileSync(path.join(__dirname, "../site/tabs.js"), "utf8");
 const shown = [], pushed = [], on = {};
 const ctx = { location: { pathname: "/games.html", search: "", hash: "#prices" }, scrollY: 0,
-  history: { pushState: (s, t, url) => { pushed.push(url); ctx.location.hash = url.slice(url.indexOf("#")); } },
+  URLSearchParams, history: { pushState: (s, t, url) => { pushed.push(url); ctx.location.hash = url.slice(url.indexOf("#")); } },
   addEventListener: (n, f) => { on[n] = f; }, scrollTo: (x, y) => { ctx.scrollY = typeof x === "object" ? x.top : y; } };
 ctx.window = ctx;
 const link = name => ({ name, addEventListener(n, f) { this.tap = () => f({ preventDefault() {} }); } });

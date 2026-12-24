@@ -3,6 +3,7 @@
 //  - Masthead: date, "The Margin", the section bar (desktop) and a ⟳ button
 //    (desktop) plus Menu. On phones a tab bar sits at the bottom instead of
 //    the section bar.
+//  - Search: the magnifying glass by the Menu, or "/" on a keyboard (find.html).
 //  - Menu: sync status, Settings, Reload app, and Block 1 hr (only here).
 //
 //  ⟳ Reload app  - reloads the page from GitHub, skipping cached copies, so
@@ -110,6 +111,7 @@
   const ICONS = {
     sync: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"></path><path d="M20 4v5h-5"></path></svg>',
     menu: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>',
+    find: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L21 21"></path></svg>',
     block: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"></path></svg>',
     settings: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"></path><circle cx="16" cy="7" r="2.5"></circle><circle cx="8" cy="17" r="2.5"></circle></svg>',
     tab: d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`,
@@ -124,6 +126,7 @@
     watch: { label: "Watch", tab: "Watch", href: "watch.html", icon: "M3 6h18v12H3zM10 9.5v5l4.5-2.5z" },
   };
   SECTIONS.settings = { label: "Settings" };   // reached from the Menu
+  SECTIONS.find = { label: "Search" };         // reached from the magnifying glass
   // Sections kept in the app but left out of the navigation for now. Writing (writing.html) is hidden at
   // Aaron's request (Dec 2026): everything still works and its data is kept; take "write" out of here to bring it back.
   const HIDDEN = new Set(["write"]);
@@ -139,6 +142,7 @@
     if (page === "listen.html") return "listen";
     if (page === "games.html") return "games";
     if (page === "settings.html") return "settings";
+    if (page === "find.html") return "find";
     return "watch";
   }
 
@@ -221,7 +225,15 @@
     panel.addEventListener("focusout", e => { if (!panel.hidden && e.relatedTarget && !e.relatedTarget.closest(".chrome-tools")) closeMenu(); });
 
     const tools = h("div", { className: "chrome-tools" });
-    tools.append(reloadBtn, menuBtn, panel);
+    const findBtn = h("a", { className: "chrome-btn icon find", href: "find.html", title: "Search everything ( / )" }, ICONS.find);
+    findBtn.setAttribute("aria-label", "Search everything");
+    if (here === "find") findBtn.setAttribute("aria-current", "page");
+    document.addEventListener("keydown", e => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+      e.preventDefault();
+      if (here === "find") document.getElementById("find-q").focus(); else location.href = "find.html";
+    });
+    tools.append(findBtn, reloadBtn, menuBtn, panel);
     const top = h("div", { className: "chrome-top" });
     // Phones, section pages: a small wordmark, and the section's name once its big title scrolls away.
     const mark = h("a", { className: "chrome-mark", href: SECTIONS.today.href, textContent: "The Margin" });
