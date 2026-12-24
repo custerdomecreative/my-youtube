@@ -21,7 +21,7 @@ function device(files = {}, stored = {}) {
     return p === undefined ? reply(200, {}) : files[p] ? reply(200, { sha: "s", content: b64(files[p]) }) : reply(404);
   };
   vm.createContext(ctx);
-  vm.runInContext(site("sync.js"), ctx);
+  vm.runInContext(site("store.js"), ctx); vm.runInContext(site("sync.js"), ctx);
   vm.runInContext(site("player.js"), ctx);
   const get = k => JSON.parse(localStorage.getItem(k) || "null");
   const sync = async () => { events.DOMContentLoaded.forEach(f => f()); for (let i = 0; i < 50; i++) await new Promise(setImmediate); };

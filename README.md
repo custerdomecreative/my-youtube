@@ -461,6 +461,13 @@ Every page carries the same Content-Security-Policy tag, so scripts can only sen
 app uses. Fetching from a new site means adding it to `connect-src` on every page; `tests/pages.test.js`
 fails if they differ or a script uses a site that isn't allowed.
 
+## Saving to the private repository
+
+`site/store.js` is the only code that reads and writes files in `my-youtube-state`. Ticks, the Commonplace Book, the
+play journal, prices, Collecting and Writing all use it, each with its own way of merging. It asks GitHub "has anything
+changed?" first, so opening the app when nothing has costs one small request. For a new kind of saved data, use
+`Store.file` (written elsewhere, only read here) or `Store.syncFile` with `Store.syncer` (also changed here).
+
 ## Tests
 
 `bash tests/run.sh` runs everything in `tests/` and checks that every script parses. It runs on each
