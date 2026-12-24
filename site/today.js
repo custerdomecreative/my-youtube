@@ -217,17 +217,18 @@
   let noteOpen = null;   // the game whose note box is open, so a redraw keeps it
   function addNote(g) {
     const wrap = el("div", { class: "add-note" });
-    if (noteOpen !== g.slug) {
+    const key = `journal:${g.slug}`;
+    if (noteOpen !== g.slug && !Keep.has(key)) {
       const b = el("button", { class: "link", type: "button", text: "+ Add a note" });
       b.addEventListener("click", () => { noteOpen = g.slug; renderPlaying(); const t = $("playing").querySelector("textarea"); if (t) t.focus(); });
       wrap.append(b);
       return wrap;
     }
-    const ta = el("textarea", { "aria-label": `A note on ${g.title}`, placeholder: "Where you're up to, what you think…" });
+    const ta = Keep.draft(key, el("textarea", { "aria-label": `A note on ${g.title}`, placeholder: "Where you're up to, what you think…" }));
     const save = el("button", { class: "save", type: "button", text: "Save note" });
     const cancel = el("button", { class: "link", type: "button", text: "Cancel" });
-    save.addEventListener("click", () => { if (ta.value.trim()) { ta.blur(); noteOpen = null; GM.addTyped(g.slug, ta.value); renderPlaying(); } });
-    cancel.addEventListener("click", () => { noteOpen = null; renderPlaying(); });
+    save.addEventListener("click", () => { if (ta.value.trim()) { ta.blur(); noteOpen = null; Keep.drop(key); GM.addTyped(g.slug, ta.value); renderPlaying(); } });
+    cancel.addEventListener("click", () => { ta.blur(); noteOpen = null; Keep.drop(key); renderPlaying(); });
     wrap.append(ta, el("div", { class: "row" }, save, cancel));
     return wrap;
   }

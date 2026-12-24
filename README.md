@@ -449,3 +449,8 @@ Now reading book here within a couple of hours, on every device.
 
 The Kindle editions (a daily paper and a Saturday AI digest emailed to the Kindle) were switched off
 in December 2026; `scripts/kindle.py` and its workflow are in the git history if they're ever wanted again.
+
+## Tests
+
+`bash tests/run.sh` runs everything in `tests/` and checks that every script parses. It runs on each
+pull request and before every publish: if a test fails, the site stays on the last good version.

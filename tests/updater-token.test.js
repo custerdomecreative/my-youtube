@@ -9,6 +9,7 @@ async function press(answers, prompts, { stale = false } = {}) {
   const el = () => ({ classList: { add() {} }, append() {}, replaceWith() {}, addEventListener(n, f) { this[n] = f; } });
   const btn = el(), made = [btn, el()];
   const ctx = {
+    Keep: { busy: () => false, okToReload: () => true },
     console, Date, Math, JSON, setInterval() {}, location: { reload() {} },
     setTimeout: (f, ms) => { if (ms < 1000) setImmediate(f); },   // the wait for a started run never ends here
     clearTimeout() {}, addEventListener() {},

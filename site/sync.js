@@ -274,10 +274,10 @@
   }
 
   // Another device changed things: pages that can redraw themselves do (window.onStateSynced);
-  // others reload, but never in the middle of a video or an open article.
+  // others reload, but never in the middle of a video, an open article or typing (keep.js).
   function reloadWhenIdle() {
     if (typeof window.onStateSynced === "function") { try { return window.onStateSynced(); } catch (e) { /* reload instead */ } }
-    if (document.querySelector(".player iframe, .reader, .pseudo-fs") || document.hidden) pendingReload = true;
+    if (Keep.busy() || document.hidden) pendingReload = true;
     else location.reload();
   }
 
@@ -298,7 +298,7 @@
       if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; setTimeout(sync, 300); }
       return;
     }
-    if (pendingReload && !document.querySelector(".player iframe, .reader, .pseudo-fs")) { pendingReload = false; return reloadWhenIdle(); }
+    if (pendingReload && !Keep.busy()) { pendingReload = false; return reloadWhenIdle(); }
     sync();
   });
   document.addEventListener("DOMContentLoaded", () => { if (status) show(status); sync(); });
