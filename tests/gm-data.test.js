@@ -55,4 +55,15 @@ assert.strictEqual(GM.dailyNote(j, "2026-12-20"), null);
 const seen = new Set(["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29"].map(d => GM.dailyNote(j, d).id));
 assert.ok(seen.size >= 2, "varies from day to day");
 
+// Backlog spotlight: every game once before any repeats, playing/Up Next left out, the same all day.
+const backlog = { lists: [{ name: "Classics", games: ["a", "b", "c", "d"].map(slug => ({ slug, title: slug.toUpperCase() })) },
+  { name: "Modern", games: [{ slug: "e", title: "E" }, { slug: "a", title: "A again" }] }] };
+const run = [];
+for (let i = 0; i < 4; i++) run.push(GM.backlogPick(backlog, `2027-01-0${i + 1}`, ["c"]).slug);
+assert.deepStrictEqual([...run].sort(), ["a", "b", "d", "e"], "each game once over a full cycle");
+assert.strictEqual(GM.backlogPick(backlog, "2027-01-05", ["c"]).slug, run[0], "then round again");
+assert.strictEqual(GM.backlogPick(backlog, "2027-01-01", ["c"]).list, GM.backlogPick(backlog, "2027-01-01", ["c"]).list);
+assert.strictEqual(GM.backlogPick({ lists: [] }, day, []), null);
+assert.strictEqual(GM.backlogPick(null, day), null);
+
 console.log("gm-data: ok");
