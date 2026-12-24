@@ -61,3 +61,19 @@
     width: 100%; box-sizing: border-box; font: inherit; padding: 10px 14px; border-radius: var(--r);
     border: 1px solid var(--line); background: var(--surface); color: var(--ink);
   }
+/* Settings */
+.set-row { padding: 14px 0; border-top: 1px solid var(--line); }
+.set-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.set-head h3 { margin: 0; font: 700 19px/1.25 var(--serif); }
+.set-mark { flex: none; font-weight: 700; font-size: 14px; color: var(--muted); }
+.set-mark.ok { color: var(--ink); } .set-mark.ok::before { content: "✓ "; }
+.set-mark.bad, .set-mark.off { color: var(--accent); }
+#settings .sub { margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
+#settings .section-label { margin: 28px 0 8px; font: 700 24px/1.2 var(--display); }
+.set-acts { display: flex; gap: 8px; margin-top: 10px; }
+.set-acts .tick { min-height: 40px; padding: 6px 14px; font-size: 14px; }
+.set-main { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.set-form { margin-top: 10px; }
+.set-form input { box-sizing: border-box; width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); }
+.set-steps { margin: 0 0 12px; padding-left: 1.3em; line-height: 1.5; font-size: 15px; }
+.set-said { margin: 8px 0 0; color: var(--accent); font-size: 15px; min-height: 1.4em; }

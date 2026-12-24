@@ -183,7 +183,7 @@
   }
 
   // Look up a new game's prices now: save the list, have GitHub run collecting.yml, and wait for its answer (about a
-  // minute). The token is the Update button's. If it can't be done, the daily check finds them.
+  // minute). The token is the Update button's (Settings). If it can't be done, the daily check finds them.
   const checking = new Map();      // id -> "looking" | "later" | "done"
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   async function check(id) {
@@ -195,7 +195,7 @@
       clearTimeout(timer);
       await (saving = saving.then(save));
       const res = await fetch("https://api.github.com/repos/custerdomecreative/my-youtube/actions/workflows/collecting.yml/dispatches", { method: "POST",
-        headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token()}` }, body: JSON.stringify({ ref: "main", inputs: { new: "true" } }) });
+        headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${localStorage.getItem("gh-actions-token-v1") || token()}` }, body: JSON.stringify({ ref: "main", inputs: { new: "true" } }) });
       if (!res.ok) throw new Error(String(res.status));
       for (const until = Date.now() + 5 * 60000; Date.now() < until;) {
         await sleep(8000);

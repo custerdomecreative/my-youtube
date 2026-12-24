@@ -3,7 +3,7 @@
 //  - Masthead: date, "The Margin", the section bar (desktop) and a ⟳ button
 //    (desktop) plus Menu. On phones a tab bar sits at the bottom instead of
 //    the section bar.
-//  - Menu: sync status, Reload app, and Block 1 hr (only here).
+//  - Menu: sync status, Settings, Reload app, and Block 1 hr (only here).
 //
 //  ⟳ Reload app  - reloads the page from GitHub, skipping cached copies, so
 //                  a home-screen app picks up new versions without being
@@ -111,6 +111,7 @@
     sync: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"></path><path d="M20 4v5h-5"></path></svg>',
     menu: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>',
     block: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"></path></svg>',
+    settings: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"></path><circle cx="16" cy="7" r="2.5"></circle><circle cx="8" cy="17" r="2.5"></circle></svg>',
     tab: d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`,
   };
   const SECTIONS = {
@@ -122,6 +123,7 @@
     games: { label: "Games", tab: "Games", href: "games.html", icon: "M8 6h8c3.3 0 6 2.7 6 6v4.2a2.8 2.8 0 0 1-5 1.7L15.2 16H8.8L7 17.9a2.8 2.8 0 0 1-5-1.7V12c0-3.3 2.7-6 6-6zM8 9.5v4M6 11.5h4M15.5 10.5h.01M17.8 12.8h.01" },
     watch: { label: "Watch", tab: "Watch", href: "watch.html", icon: "M3 6h18v12H3zM10 9.5v5l4.5-2.5z" },
   };
+  SECTIONS.settings = { label: "Settings" };   // reached from the Menu
   // Sections kept in the app but left out of the navigation for now. Writing (writing.html) is hidden at
   // Aaron's request (Dec 2026): everything still works and its data is kept; take "write" out of here to bring it back.
   const HIDDEN = new Set(["write"]);
@@ -136,6 +138,7 @@
     if (page === "news.html") return "news";
     if (page === "listen.html") return "listen";
     if (page === "games.html") return "games";
+    if (page === "settings.html") return "settings";
     return "watch";
   }
 
@@ -189,7 +192,17 @@
     reloadItem.addEventListener("click", () => { if (!Keep.okToReload()) return; reloadItem.classList.add("spinning"); reloadFresh(); });
     const blockItem = h("button", { type: "button", className: "menu-item" }, `${ICONS.block}<span>Block 1 hr</span>`);
     blockItem.addEventListener("click", () => { closeMenu(); startBlock(); });
-    panel.append(status, reloadItem, blockItem);
+    // Settings says how many automatic jobs have stopped, from the last check (jobs.js).
+    const settingsItem = h("a", { className: "menu-item", href: "settings.html" }, `${ICONS.settings}<span>Settings</span><span class="menu-note"></span>`);
+    function paintJobs() {
+      let names = [];
+      try { names = JSON.parse(get("jobs-trouble-v1")).names || []; } catch (e) {}
+      settingsItem.querySelector(".menu-note").textContent = names.length ? `${names.length} ${names.length === 1 ? "job has" : "jobs have"} stopped` : "";
+      menuBtn.classList.toggle("dot", names.length > 0);
+    }
+    paintJobs();
+    window.addEventListener("jobschecked", paintJobs);
+    panel.append(status, settingsItem, reloadItem, blockItem);
 
     function openMenu() {
       status.textContent = syncStatusText();

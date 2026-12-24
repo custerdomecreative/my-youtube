@@ -88,7 +88,7 @@
   function render() {
     if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && editing) return;   // don't wipe a price being typed
     if (!PW.hasList()) {
-      const [head, text] = !PW.hasToken() ? ["Sync isn't set up on this device.", "Set it up in Watch and your games show up here."]
+      const [head, text] = !PW.hasToken() ? ["Sync isn't set up on this device.", "Set it up in Settings (in the Menu) and your games show up here."]
         : PW.isLoaded() ? ["No games yet.", PW.problem() || "Your two to-play lists are copied from Backloggd once a week."] : ["Loading…", ""];
       return void box.replaceChildren(node("div", { className: "empty" }, node("strong", {}, head), text));
     }

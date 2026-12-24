@@ -214,7 +214,7 @@
 
   let busy = false, again = false, pendingReload = false;
   async function sync(attempt = 0) {
-    if (!token()) return show("Sync off", "Enter your GitHub token (via Update now) to sync between devices.");
+    if (!token()) return show("Sync off", "Add your GitHub token in Settings (in the Menu) to sync between devices.");
     if (busy) { again = true; return; }
     busy = true;
     try {

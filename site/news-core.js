@@ -39,6 +39,7 @@ const NewsCore = (() => {
     try { return await crypto.subtle.importKey("raw", b64(raw), { name: "AES-GCM" }, true, ["decrypt"]); }
     catch (e) { return null; }
   }
+  const saveKey = async key => store(KEY, toB64(await crypto.subtle.exportKey("raw", key)));
   const forgetKey = () => { try { localStorage.removeItem(KEY); } catch (e) {} };
   // The unlock form: on the right password, remember the key and hand over the decrypted data.
   function wireUnlock({ form, input, errorEl, getEnc, onData }) {
@@ -50,7 +51,7 @@ const NewsCore = (() => {
       try {
         const key = await keyFromPassword(enc, input.value);
         const data = await decrypt(enc, key);
-        store(KEY, toB64(await crypto.subtle.exportKey("raw", key)));
+        await saveKey(key);
         input.value = "";
         errorEl.textContent = "";
         onData(data);
@@ -165,5 +166,5 @@ const NewsCore = (() => {
     return node;
   }
 
-  return { load, store, el, ago, keyFromPassword, decrypt, savedKey, forgetKey, wireUnlock, readerBlocks, storyCard, setRead, setLater };
+  return { load, store, el, ago, keyFromPassword, decrypt, savedKey, saveKey, forgetKey, wireUnlock, readerBlocks, storyCard, setRead, setLater };
 })();

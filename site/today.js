@@ -48,7 +48,7 @@
   const quote = (text, cls) => el("blockquote", { class: `quote ${cls}` }, `“${text}”`);
   function setupNote() {
     return el("div", {}, el("p", { class: "quiet", text: "Commonplace Book needs sync set up." }),
-      el("a", { class: "link-strong", href: "watch.html", text: "Open Watch to set it up →" }));
+      el("a", { class: "link-strong", href: "settings.html", text: "Set it up in Settings →" }));
   }
 
   // ---------- Commonplace: lead (today's review) and now reading ----------
@@ -435,6 +435,8 @@
   if (window.GM) { GM.onChange(() => { renderPlaying(); renderGamesFeature(); }); GM.loadPlaying().then(renderPlaying); GM.loadUpNext(); GM.loadBacklog(); GM.sync(); }
   DataCache.load("videos.json")
     .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
+
+  if (window.Jobs) Jobs.checkSoon();   // the Menu says so if an automatic job has stopped
 
   // Back to the page, or a new day: redraw from what's saved on this device.
   const refresh = () => { if (!document.hidden) { renderAll(); } };

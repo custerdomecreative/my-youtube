@@ -13,6 +13,7 @@ published with GitHub Pages, and it opens on Today.
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
 | Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
 | Games | `games.html` | Four tabs: **Playing** (the games on the Backloggd "Playing" shelf, each with its play journal), **News** (games feeds), **Videos** (the games channels) and **Podcasts** (games podcasts). |
+| Settings | `settings.html` | In the Menu: the two GitHub tokens, the news password and the Anthropic key (each kept on the device only and checked as it's saved), and when each automatic job last ran (`site/jobs.js`). |
 | Watch | `watch.html` | The watch list (everything but the games channels), with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. **Queue** plays videos one after another: tap *Add to queue* on any video (Watch, Channels, Lectures or the Games desk), play one, and the next starts in the same player when it ends. An *Up next* list sits under the playing video. One queue, synced between devices; works for videos played in the app, not on YouTube itself. |
 
 Old links still work: `channels.html` goes to the Channels tab and `today.html` goes to Today.
@@ -23,7 +24,7 @@ The Games desk took its place in the tab bar.
 ## How it works
 
 - `channels.json` lists the YouTube channels for Watch.
-- Every 2 hours during the day, a GitHub Action runs `scripts/fetch_feeds.py`, which reads each
+- Through the day (about every 30 minutes, when GitHub keeps to the schedule), a GitHub Action runs `scripts/fetch_feeds.py`, which reads each
   channel's public YouTube feed (long-form uploads only, no Shorts) and builds the page data.
 - The site is published with GitHub Pages. Videos play embedded on the page.
 - "Mark watched" and "Mark read" ticks are stored on your device (and synced, see below).
@@ -92,7 +93,7 @@ unread issue from the last week.
   games under **Now playing**, with the latest note.
 - **News**: `games-feeds.json` (VGC, This Week in Videogames, Game File, Nintendo Life),
   fetched by `scripts/fetch_news.py games` into `games-news.enc.json` with the same
-  `NEWS_PASSWORD`. VGC is still in News and Today's paper as before.
+  `NEWS_PASSWORD`.
 - **Videos**: `games-channels.json`, fetched by `scripts/fetch_feeds.py games` into
   `games-videos.json` (each video tagged `"section": "games"`). They're browsable in
   Watch's Channels tab too (`"catalog": true`).
@@ -158,23 +159,27 @@ safely in `journal.json`.
 ## Update now button
 
 Each page has an "Update now" button that runs the update workflow on demand
-(2-hour cooldown per device, set in `site/updater.js`). Because GitHub runs
+(30-minute cooldown per device, set in `site/updater.js`). Because GitHub runs
 scheduled jobs late or skips them, a page also starts an update by itself when
-it's opened and the data is more than 2 hours old (or joins one another device
-has already started). It needs a GitHub
-fine-grained token with access to this repository only and the permission
-"Actions: Read and write". The token is pasted in once per device and kept in
-that browser's storage; it is never committed or published.
-If GitHub refuses the saved token (say, the voice note Shortcut's was pasted in by
-mistake), the button shows GitHub's reason and offers to replace the token there.
+it's opened and the data is more than 30 minutes old (or joins one another device
+has already started). It uses the "Start updates"
+token from Settings: a GitHub fine-grained token with access to this repository
+only and the permission "Actions: Read and write". It is kept in that browser's
+storage, never committed or published. A device without one tries its "Save my
+data" token, which did both jobs until December 2026. If GitHub refuses the token,
+the button shows GitHub's reason and asks for one for updates.
+
+Scheduled runs: `update.yml` asks GitHub for a run every 10 minutes, because GitHub
+starts only some of them, and its `due` job drops any that come within 25 minutes
+of the last update.
 
 ## Sync between devices
 
 `site/sync.js` keeps watched/read ticks and the Later lists in step across
 devices by storing them in `state.json` in the private repository
 `custerdomecreative/my-youtube-state`. Each change is timestamped and the most
-recent change to each item wins. It uses the same device-only token as the
-Update button, which also needs "Contents: Read and write" on that repository.
+recent change to each item wins. It uses the "Save my data" token from
+Settings, a fine-grained token with "Contents: Read and write" on that repository only.
 
 ### YouTube watch history
 
@@ -234,7 +239,7 @@ repository `custerdomecreative/my-youtube-state`, in a `commonplace/` folder
 instantly and keeps working offline (changes made offline are sent later). It
 uses the same device-only token as Sync, so a device that has Sync set up
 already has this. A device without one shows "Commonplace needs sync set up"
-with a link to where the token is entered (Watch → Update now).
+with a link to where the token is entered (Settings, in the Menu).
 
 - **Kindle import:** either connect the Kindle to the Mac, open its `documents`
   folder, copy `My Clippings.txt`, or, with no cable, use the Kindle app's
@@ -449,6 +454,12 @@ Now reading book here within a couple of hours, on every device.
 
 The Kindle editions (a daily paper and a Saturday AI digest emailed to the Kindle) were switched off
 in December 2026; `scripts/kindle.py` and its workflow are in the git history if they're ever wanted again.
+
+## Which sites the pages may talk to
+
+Every page carries the same Content-Security-Policy tag, so scripts can only send data to the services the
+app uses. Fetching from a new site means adding it to `connect-src` on every page; `tests/pages.test.js`
+fails if they differ or a script uses a site that isn't allowed.
 
 ## Tests
 

@@ -490,3 +490,7 @@ html .update-btn { padding: 4px 12px; }
 /* Small buttons still need room for a thumb. */
 html .update-btn, html .bulk .tick { min-height: 36px; }
 html .uptodate a { padding: 8px 4px; }
+a.menu-item { text-decoration: none; }
+.menu-note { margin-left: auto; font-size: 13px; color: var(--accent); }
+.chrome-btn.dot { position: relative; }
+.chrome-btn.dot::after { content: ""; position: absolute; right: -2px; top: 9px; width: 8px; height: 8px; background: var(--accent); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
