@@ -1,36 +1,36 @@
-/* Commonplace Book: uses the shared tokens from style.css. Passages in Newsreader,
+/* Commonplace Book: uses the shared tokens from style.css. Passages in Alegreya,
    Aaron's own notes in the UI sans with an accent rule beside them. Mobile first. */
 .sync-btn { all: unset; cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
 .sync-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sync-btn.attention { color: var(--accent); }
 #views { margin-top: 14px; }
 main { min-height: 40vh; }
-h2.section { font-family: var(--serif); font-size: 26px; font-weight: 600; margin: 4px 0 14px; letter-spacing: -0.01em; }
+h2.section { font-family: var(--display); font-size: 27px; font-weight: 700; margin: 4px 0 14px; }
 .hint { color: var(--muted); font-size: 14px; margin: 6px 0 14px; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .row.end { justify-content: flex-end; }
 .btn {
-  border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 10px;
+  border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: var(--r);
   padding: 10px 16px; font: inherit; font-size: 15px; cursor: pointer; min-height: 44px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
 }
 .btn:hover { border-color: var(--muted); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
-.btn.small { min-height: 34px; padding: 5px 11px; font-size: 13px; border-radius: 8px; }
+.btn.small { min-height: 34px; padding: 5px 11px; font-size: 13px; border-radius: var(--r); }
 .btn.danger { color: var(--danger); }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .star { all: unset; cursor: pointer; font-size: 22px; line-height: 1; padding: 6px; color: var(--muted); min-width: 34px; text-align: center; }
 .star.on { color: var(--accent); }
-.star:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
+.star:focus-visible { outline: 2px solid var(--accent); border-radius: var(--r); }
 input[type="text"], input[type="search"], input[type="url"], input[type="number"], textarea, select.field {
   width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px;
 }
 textarea { resize: vertical; line-height: 1.5; }
 label.lbl { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 5px; }
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 0 0 14px; }
+.panel { background: var(--surface); border: 1px solid var(--gold); border-radius: var(--r); padding: 16px; margin: 0 0 14px; }
 
 /* passages, notes, tags */
-.passage { font-family: var(--serif); font-variation-settings: "opsz" 16; font-size: 19px; line-height: 1.55; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.passage { font-family: var(--serif); font-size: 19px; line-height: 1.55; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note {
   margin: 10px 0 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--accent);
   font-family: var(--sans); font-size: 15px; line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
@@ -38,17 +38,17 @@ label.lbl { display: block; font-size: 13px; color: var(--muted); margin: 14px 0
 .note::before { content: "My note"; display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .tag {
-  border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: var(--r);
   padding: 3px 10px; font: inherit; font-size: 12px; cursor: default;
 }
 button.tag { cursor: pointer; }
 button.tag[aria-pressed="true"], .tag.on { background: var(--accent-soft); color: var(--ink); border-color: var(--accent); }
 .tag .x { margin-left: 6px; opacity: 0.7; }
 .meta-line { color: var(--muted); font-size: 12px; margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-mark { background: var(--accent-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
+mark { background: var(--accent-soft); color: inherit; border-radius: var(--r); padding: 0 1px; }
 
 /* highlight cards */
-.hl { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px 10px; }
+.hl { background: var(--surface); border: 1px solid var(--gold); border-radius: var(--r); padding: 14px 14px 10px; }
 .hl.discarded { opacity: 0.6; }
 .hl-top { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
 .hl-top .passage { flex: 1; min-width: 0; }
@@ -58,20 +58,20 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 3px; paddi
 .stack { display: grid; gap: 12px; }
 
 /* covers */
-.cover { flex: none; width: 34px; height: 50px; border-radius: 4px; object-fit: cover; background: var(--raised); display: block; }
+.cover { flex: none; width: 34px; height: 50px; border-radius: var(--r); object-fit: cover; background: var(--raised); display: block; }
 .cover.ph, .cover-ph {
-  display: grid; place-items: center; text-align: center; font-family: var(--serif); background: var(--accent-soft);
+  display: grid; place-items: center; text-align: center; font-family: var(--serif); background: var(--raised);
   color: var(--ink); border: 1px solid var(--line); overflow: hidden; line-height: 1.15;
 }
 .cover.ph { font-size: 7px; padding: 3px; }
-.cover.big { width: 84px; height: 124px; border-radius: 6px; }
+.cover.big { width: 84px; height: 124px; border-radius: var(--r); }
 .cover.ph.big { font-size: 13px; padding: 8px; }
 
 /* library grid */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
 .book { all: unset; cursor: pointer; display: block; }
 .book:focus-visible .book-cover { outline: 2px solid var(--accent); outline-offset: 2px; }
-.book-cover { aspect-ratio: 2 / 3; border-radius: 8px; width: 100%; object-fit: cover; display: block; background: var(--raised); }
+.book-cover { aspect-ratio: 2 / 3; border-radius: var(--r); width: 100%; object-fit: cover; display: block; background: var(--raised); }
 .book-cover.ph { font-size: 17px; padding: 14px; }
 .book-title { font-family: var(--serif); font-size: 16px; font-weight: 600; line-height: 1.25; margin: 8px 0 2px; }
 .book-sub { color: var(--muted); font-size: 12px; }
@@ -79,9 +79,9 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 3px; paddi
 .src-head h2 { font-family: var(--serif); font-size: 26px; font-weight: 600; margin: 0 0 4px; line-height: 1.15; }
 .back { display: inline-block; color: var(--muted); font-size: 14px; text-decoration: none; margin: 2px 0 10px; }
 .cover-pick { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
-.cover-pick button { all: unset; cursor: pointer; border-radius: 6px; outline-offset: 2px; }
+.cover-pick button { all: unset; cursor: pointer; border-radius: var(--r); outline-offset: 2px; }
 .cover-pick button:focus-visible { outline: 2px solid var(--accent); }
-.cover-pick img { width: 64px; height: 94px; object-fit: cover; border-radius: 4px; display: block; background: var(--raised); }
+.cover-pick img { width: 64px; height: 94px; object-fit: cover; border-radius: var(--r); display: block; background: var(--raised); }
 
 /* editor + tag input + source picker */
 .editor { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -93,12 +93,12 @@ details.more { margin-top: 12px; }
 details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .picker-list { display: grid; gap: 6px; margin-top: 8px; }
 .picker-list button {
-  all: unset; cursor: pointer; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  all: unset; cursor: pointer; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
   font-size: 15px; display: flex; gap: 10px; align-items: center; min-height: 44px; box-sizing: border-box;
 }
 .picker-list button:hover, .picker-list button:focus-visible { border-color: var(--accent); }
 .picker-list small { color: var(--muted); margin-left: auto; }
-.chosen { display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; font-size: 15px; }
+.chosen { display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: var(--r); font-size: 15px; }
 .add-text { font-family: var(--serif); font-size: 20px; line-height: 1.5; min-height: 180px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
@@ -119,14 +119,14 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .rv-src { display: flex; gap: 10px; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; margin-bottom: 18px; text-align: left; }
 .rv-src b { color: var(--ink); }
 .rv-passage {
-  font-family: var(--serif); font-variation-settings: "opsz" 24; font-size: 25px; line-height: 1.5; text-align: center; margin: 0;
+  font-family: var(--serif); font-size: 25px; line-height: 1.5; text-align: center; margin: 0;
   white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty;
 }
 .rv-passage.long { font-size: 20px; text-align: left; }
 .rv-passage.xlong { font-size: 17px; text-align: left; }
 /* A reading-chat takeaway is his own thinking, not a quote: labelled, in the sans face, ruled like a note. */
 .rv-kind { margin: 0 auto 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); text-align: center; }
-.rv-passage.own { font-family: var(--sans); font-variation-settings: normal; font-size: 20px; line-height: 1.55; text-align: left;
+.rv-passage.own { font-family: var(--sans); font-size: 20px; line-height: 1.55; text-align: left;
   max-width: 34em; margin: 0 auto; padding-left: 14px; border-left: 3px solid var(--accent); }
 .rv-passage.own.long { font-size: 18px; }
 .rv-passage.own.xlong { font-size: 16px; }
@@ -143,7 +143,7 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .rv-done .big-num { font-size: 34px; }
 .toast {
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(max(var(--tabbar-h), env(safe-area-inset-bottom)) + 24px); z-index: 50;
-  background: var(--ink); color: var(--bg); border-radius: 10px; padding: 10px 16px; font-size: 14px; max-width: 90vw;
+  background: var(--ink); color: var(--bg); border-radius: var(--r); padding: 10px 16px; font-size: 14px; max-width: 90vw;
 }
 .toast[hidden] { display: none; }
 @media (max-width: 719px) { .rv-actions { padding-bottom: 8px; } }
@@ -153,16 +153,16 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   .rv-passage.own { font-size: 19px; }
 }
 .toast .btn { color: var(--bg); border-color: currentColor; margin-left: 8px; min-height: 30px; }
-.book-cover.ph { display: grid; place-items: center; text-align: center; font-family: var(--serif); background: var(--accent-soft); color: var(--ink); border: 1px solid var(--line); overflow: hidden; line-height: 1.15; }
+.book-cover.ph { display: grid; place-items: center; text-align: center; font-family: var(--serif); font-weight: 700; background: var(--raised); color: var(--ink); border: 1px solid var(--gold); overflow: hidden; line-height: 1.15; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
-.sg-book { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.sg-book { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; }
 .sg-book summary { cursor: pointer; font-family: var(--serif); font-size: 17px; font-weight: 600; }
 .note-orig { margin: 4px 0 0 15px; color: var(--muted); font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rv-card .note-orig { max-width: 34em; margin-left: auto; margin-right: auto; }
 
 /* Voice notes (Inbox) */
 .voice-banner { display: flex; justify-content: space-between; gap: 12px; align-items: center; text-decoration: none; padding: 11px 14px; margin: 0 0 16px;
-  border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; font-size: 15px; font-weight: 600; }
+  border: 1px solid var(--accent); background: var(--accent-soft); border-radius: var(--r); font-size: 15px; font-weight: 600; }
 .voice-banner span { color: var(--accent); font-weight: 600; white-space: nowrap; }
 .spoken { margin: 6px 0 0 15px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .spoken summary { cursor: pointer; }
@@ -178,15 +178,15 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .shortcut-help summary { cursor: pointer; font-weight: 600; }
 .shortcut-help ol { padding-left: 20px; font-size: 14px; line-height: 1.5; }
 .shortcut-help li { margin-bottom: 8px; }
-.shortcut-help code { font-size: 12px; overflow-wrap: anywhere; background: var(--bg, transparent); padding: 1px 4px; border-radius: 4px; border: 1px solid var(--line); }
+.shortcut-help code { font-size: 12px; overflow-wrap: anywhere; background: var(--bg, transparent); padding: 1px 4px; border-radius: var(--r); border: 1px solid var(--line); }
 .hint.attention { color: var(--danger); }
 .voice-target .lbl { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 
 /* Quotes from web articles */
-.clip-js { font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg, transparent); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin: 8px 0 0; max-height: 160px; overflow: auto; }
+.clip-js { font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg, transparent); border: 1px solid var(--line); border-radius: var(--r); padding: 8px; margin: 8px 0 0; max-height: 160px; overflow: auto; }
 .clip-saved { padding-top: 6px; }
 .clip-saved .kicker { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, inherit); margin: 0 0 10px; }
-.web-src { display: block; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: inherit; text-decoration: none; }
+.web-src { display: block; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); color: inherit; text-decoration: none; }
 .web-src .hint { margin: 0; }
 
 /* Browse: sort, filter, select to delete */
@@ -204,17 +204,17 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .select-bar {
   position: sticky; bottom: calc(var(--tabbar-h, 0px) + 8px); z-index: 20; margin-top: 14px;
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
 }
 .select-count { flex: 1; font-size: 14px; font-weight: 600; min-width: 8em; }
 .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; }
 .btn.danger-fill:disabled { background: transparent; color: var(--danger); }
 
 /* book pages (cp-book.js): Claude's summary, then Aaron's thinking in date order, then the highlights */
-.bk-h { font-family: var(--serif); font-size: 20px; font-weight: 600; margin: 26px 0 8px; letter-spacing: -0.01em; }
-.bk-reflect { background: var(--accent-soft); border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px 14px; margin: 0 0 6px; }
+.bk-h { font-family: var(--display); font-size: 22px; font-weight: 700; margin: 26px 0 8px; }
+.bk-reflect { background: var(--accent-soft); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 16px 14px; margin: 0 0 6px; }
 .bk-reflect .bk-h { margin-top: 12px; }
-.bk-reflect-text { font-family: var(--serif); font-variation-settings: "opsz" 16; font-size: 18px; line-height: 1.55; margin: 0; white-space: pre-wrap; }
+.bk-reflect-text { font-family: var(--serif); font-size: 18px; line-height: 1.55; margin: 0; white-space: pre-wrap; }
 .bk-timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 16px; }
 .bk-when { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .bk-when b { color: var(--ink); font-weight: 700; }
@@ -224,6 +224,6 @@ details.more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .bk-item > .note::before { content: none; }
 .bk-jump { all: unset; cursor: pointer; display: block; margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.45; }
 .bk-jump:hover .bk-quote, .bk-jump:focus-visible .bk-quote { color: var(--ink); text-decoration: underline; }
-.bk-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.bk-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r); }
 .bk-quote { font-family: var(--serif); font-style: italic; }
 .hl.flash { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); transition: box-shadow 0.3s; }

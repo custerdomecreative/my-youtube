@@ -86,7 +86,7 @@
       el("p", { class: "hint", text: "Your highlights are kept in your private repository, never on the public site. Open Watch and tap “Update now” once to paste your GitHub token, then come back." }),
       el("a", { class: "btn primary", href: "watch.html", text: "Open sync setup" }));
   }
-  // Cover image, or the title set in Newsreader on a tinted card.
+  // Cover image, or the title set in Alegreya on a tinted card.
   function coverEl(src, cls) {
     const placeholder = () => el("div", { class: cls + " ph", "aria-hidden": "true", text: src.title });
     if (!src.cover) return placeholder();
@@ -246,7 +246,7 @@
     function drawBody(editing) {
       ui.editors = editing ? 1 : 0;
       const len = h.text.length, cur = CP.findHighlight(h.id).h, own = cur.via === "chat";
-      body.replaceChildren(
+      body.replaceChildren(...[
         el("div", { class: "rv-src" }, coverEl(src, "cover"), el("span", {}, el("b", { text: src.title }), src.author ? " · " + src.author : "", cur.location ? ` · ${cur.location}` : cur.page != null ? ` · p. ${cur.page}` : "")),
         own && el("p", { class: "rv-kind", text: "Your takeaway" + (cur.created ? " · " + chatDate(cur.created) : "") }),
         el("p", { class: "rv-passage" + (own ? " own" : "") + (len > 600 ? " xlong" : len > 280 ? " long" : ""), text: cur.text }),
@@ -258,7 +258,7 @@
           ? editor(src, cur, { onDone: r => { if (r.deleted) render(); else drawBody(false); } })
           : el("div", { class: "rv-tools" },
             el("button", { class: "btn small", type: "button", text: cur.note ? "Edit note & tags" : "Add note & tags", onclick: () => drawBody(true) }),
-            starButton(src.id, h.id)));
+            starButton(src.id, h.id))].filter(Boolean));   // replaceChildren would print a false or undefined as a word
     }
     drawBody(false);
     const act = (action, label) => () => {

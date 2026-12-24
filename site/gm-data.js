@@ -26,7 +26,7 @@
   const STATE_REPO = "custerdomecreative/my-youtube-state";
   const ROOT = "games", JOURNAL = "games/journal.json", INBOX = "games/inbox", UPNEXT = "games/upnext.json", BACKLOG = "games/backlog.json";
   const TOKEN_KEY = "gh-token-v1", AI_KEY = "cp-anthropic-key-v1";
-  const LS = { journal: "gm-journal-v1", sha: "gm-journal-sha-v1", dirty: "gm-journal-dirty-v1", playing: "gm-playing-v1", upnext: "gm-upnext-v1", backlog: "gm-backlog-v1", otd: "gm-otd-v1" };
+  const LS = { journal: "gm-journal-v1", sha: "gm-journal-sha-v1", dirty: "gm-journal-dirty-v1", playing: "gm-playing-v1", upnext: "gm-upnext-v1", backlog: "gm-backlog-v1", otd: "gm-otd-v2" };
   const MODEL = "claude-haiku-5-5";   // tidying a few spoken sentences: the cheap model is plenty
 
   // ---------- pure helpers (tested in tests/gm-data.test.js) ----------
@@ -186,6 +186,17 @@
     if (!otdLoading) otdLoading = fetchOnThisDay(day).finally(() => { otdLoading = null; });
     return otdLoading;
   }
+  // The article's main picture, which for a game is nearly always its box art. Box art isn't freely licensed, so
+  // Wikipedia only names it when asked for pictures under any licence (pilicense=any).
+  async function boxArt(wiki) {
+    try {
+      const q = new URLSearchParams({ action: "query", prop: "pageimages", piprop: "thumbnail", pithumbsize: "500", pilicense: "any",
+        redirects: "1", titles: wiki, format: "json", formatversion: "2", origin: "*" });
+      const r = await fetch("https://en.wikipedia.org/w/api.php?" + q);
+      const page = r.ok && ((await r.json()).query || {}).pages[0];
+      return (page && page.thumbnail && page.thumbnail.source) || "";
+    } catch (e) { return ""; }
+  }
   async function fetchOnThisDay(day) {
     try {
       const [y, m, d] = day.split("-").map(Number);
@@ -198,6 +209,7 @@
         const r = await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(game.wiki));
         if (r.ok) { const j = await r.json(); game.summary = j.extract || ""; game.image = (j.thumbnail && j.thumbnail.source) || ""; }
       } catch (e) { /* the title alone will do */ }
+      game.image = await boxArt(game.wiki) || game.image || "";
       otd = { day, game, also: games.slice(1, 4) };
       lsSet(LS.otd, otd); emit();
     } catch (e) { /* nothing today */ }

@@ -1,6 +1,6 @@
 # The Margin
 
-A private, newspaper-style app for my own reading and watching: a **Today** front
+A private app for my own reading and watching, styled like the quest log in an RPG: a **Today** front
 page, a **Commonplace Book** of highlights, **News**, **Podcasts & Newsletters**, a **Games** desk and **Watch**.
 No algorithm, no recommendations, nothing endless. It's a static site (`site/`)
 published with GitHub Pages, and it opens on Today.
