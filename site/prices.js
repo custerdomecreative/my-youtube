@@ -46,6 +46,11 @@
     return node("span", { className: "wl-offer" }, link(o.url, `${o.label} ${PW.euro(o.price)}`), o.cut > 0 ? ` −${o.cut}%` : "", o.plus != null ? `, ${PW.euro(o.plus)} with PS Plus` : "", o.included ? ", or with PS Plus Extra" : "");
   }
   function row(g) {
+    const n = rowOf(g);
+    n.dataset.find = g.slug;
+    return n;
+  }
+  function rowOf(g) {
     if (g.have) return node("div", { className: "wl-had" }, link(g.url, g.title), haveEl(g, "Watch it again"));
     const b = g.best, rest = g.offers.slice(1);
     const kids = [node("h3", {}, link(g.url, g.title))];
@@ -106,6 +111,7 @@
     };
     box.replaceChildren(...[PW.problem() ? node("div", { className: "warn" }, PW.problem()) : null, bar, deal ? dealCard(deal) : null, ...section("At your price", g.hit), ...section("Coming out", dated), fold("f-later", "Later, or no date yet", g.coming.filter(x => !dated.includes(x))),
       ...section("On sale", g.sale), ...section("Full price", g.full), fold("f-none", onlyStore ? `Not on ${PW.STORES[onlyStore]}` : "Not sold in these stores", g.none), fold("f-have", "Games you have", g.have), footer()].filter(Boolean));
+    Tabs.reveal(box);
   }
   PW.onChange(render);
   render();

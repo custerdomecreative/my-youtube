@@ -86,7 +86,7 @@
   }
   function row(g) {
     const kids = [node("h3", {}, g.title), node("div", { className: "sub" }, [(g.platforms || []).join(", "), g.digital === "loved" ? "Loved it digitally" : "", g.hit ? g.priority : ""].filter(Boolean).join(" · "))];
-    const frame = () => node("article", { className: "wl-game" }, cover(g), node("div", { className: "wl-text" }, kids));
+    const frame = () => { const n = node("article", { className: "wl-game" }, cover(g), node("div", { className: "wl-text" }, kids)); n.dataset.find = g.id; return n; };
     if (editing === g.id) { kids.push(keepForm(`edit:${g.id}`, () => editForm(g))); return frame(); }
     if (justGot === g.id) { kids.push(keepForm(`paid:${g.id}`, () => paidForm(g))); return frame(); }
     if (g.best) kids.push(node("div", { className: "wl-price" }, node("a", { href: g.best.url, target: "_blank", rel: "noopener" }, node("strong", {}, PW.euro(g.best.price)), ` at ${g.best.label}`), g.best.delivery ? node("span", { className: "sub" }, `+ ${PW.euro(g.best.delivery)} delivery`) : null));
@@ -114,7 +114,8 @@
       button("Edit", "wl-link", () => { editing = g.id; justGot = null; render(true); })));
     return frame();
   }
-  const shelfRow = g => node("div", { className: "wl-had" }, node("span", {}, g.title, node("span", { className: "sub" }, ` ${[(g.platforms || [])[0], shortDay(g.got.day), g.got.paid != null ? PW.euro(g.got.paid) : ""].filter(Boolean).join(" · ")}`)),
+  const shelfRow = g => { const n = shelfLine(g); n.dataset.find = g.id; return n; };
+  const shelfLine = g => node("div", { className: "wl-had" }, node("span", {}, g.title, node("span", { className: "sub" }, ` ${[(g.platforms || [])[0], shortDay(g.got.day), g.got.paid != null ? PW.euro(g.got.paid) : ""].filter(Boolean).join(" · ")}`)),
     button("Put back", "wl-link", () => COL.put(g.id, { got: null })));
   const section = (title, list) => (list.length ? [node("h2", { className: "section-label" }, title, node("span", { className: "count" }, String(list.length))), ...list.map(row)] : []);
 
@@ -196,6 +197,7 @@
       ...section("At your price", g.hit), ...section("Trying digitally", g.trying), ...g.want.filter(([p]) => p !== "No Hardware").flatMap(([p, list]) => section(p, list)),
       fold("f-nohw", "No hardware yet", nohw.map(row)), fold("f-shelf", total ? `On your shelf, ${PW.euro(total)} spent` : "On your shelf", g.shelf.map(shelfRow)), footer()].filter(Boolean));
     for (const key of forms.keys()) if (!inUse.has(key)) forms.delete(key);
+    Tabs.reveal(box);
   }
   COL.onChange(render);
   PW.onChange(render);      // digital prices arrive with the Prices tab's files

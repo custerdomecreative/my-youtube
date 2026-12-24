@@ -13,6 +13,7 @@ published with GitHub Pages, and it opens on Today.
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
 | Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
 | Games | `games.html` | Four tabs: **Playing** (the games on the Backloggd "Playing" shelf, each with its play journal), **News** (games feeds), **Videos** (the games channels) and **Podcasts** (games podcasts). |
+| Search | `find.html` | The magnifying glass at the top (or `/` on a keyboard): one search across highlights, books, the play journal, games, stories, podcasts, newsletters and videos. Nothing typed is sent anywhere. |
 | Settings | `settings.html` | In the Menu: the two GitHub tokens, the news password and the Anthropic key (each kept on the device only and checked as it's saved), and when each automatic job last ran (`site/jobs.js`). |
 | Watch | `watch.html` | The watch list (everything but the games channels), with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. **Queue** plays videos one after another: tap *Add to queue* on any video (Watch, Channels, Lectures or the Games desk), play one, and the next starts in the same player when it ends. An *Up next* list sits under the playing video. One queue, synced between devices; works for videos played in the app, not on YouTube itself. |
 
@@ -472,3 +473,6 @@ changed?" first, so opening the app when nothing has costs one small request. Fo
 
 `bash tests/run.sh` runs everything in `tests/` and checks that every script parses. It runs on each
 pull request and before every publish: if a test fails, the site stays on the last good version.
+
+`tests/open-pages.js` opens every page in Chrome and fails on a script error or an empty page. GitHub runs it with
+the rest; by hand it needs `npm install --no-save playwright-core` first.
