@@ -31,13 +31,26 @@ const Paper = (() => {
   const priority = s => { const i = TOPICS.findIndex(f => f(s)); return i < 0 ? TOPICS.length : i; };
   const byPriority = (a, b) => priority(a) - priority(b) || newest(a, b);
 
+  // A paper you can finish: at most SIZE stories, in the order above. One topic can't fill it, so US politics, AI
+  // and the Middle East each have a limit, and what's left goes to the newest of everything else (and, on a
+  // quiet day, back to those topics). The rest is in All stories.
+  const SIZE = 15, LIMITS = [Infinity, 5, 3, 3];
+  function edition(news, sport) {
+    const taken = LIMITS.map(() => 0), over = [], rest = [], picks = [];
+    for (const s of news.slice().sort(byPriority)) {
+      const i = priority(s);
+      if (i >= TOPICS.length) rest.push(s); else if (taken[i]++ < LIMITS[i]) picks.push(s); else over.push(s);
+    }
+    return [...[...picks, ...rest, ...over].slice(0, SIZE - (sport ? 1 : 0)), ...(sport ? [sport] : [])];
+  }
+
   // The edition is chosen from the day's stories as if nothing had been read, and only then are the ones you've
-  // read or saved taken out. So finishing the sport story doesn't bring in a second one: the paper only gets shorter.
+  // read or saved taken out. So finishing a story doesn't bring in another: the paper gets shorter.
   function todaysPaper(stories, read, laterIds) {
     const list = inWindow(stories).sort(newest);
     const news = list.filter(s => NEWS_SOURCES.has(s.source));
     const sport = list.find(s => s.source === "BBC Sport" && wantedSport(s));
-    return [...news, ...[sport].filter(Boolean)].filter(s => !read.has(s.id) && !laterIds.has(s.id)).sort(byPriority);
+    return edition(news, sport).filter(s => !read.has(s.id) && !laterIds.has(s.id)).sort(byPriority);
   }
-  return { NEWS_SOURCES, recent, todaysPaper };
+  return { SIZE, NEWS_SOURCES, recent, todaysPaper };
 })();

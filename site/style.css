@@ -396,6 +396,7 @@ html .tabs {
   flex-wrap: nowrap; gap: 20px; overflow-x: auto; scrollbar-width: none; margin: 10px 0 14px;
   border-bottom: 1px solid var(--line); -webkit-overflow-scrolling: touch;
 }
+html .tabs[hidden] { display: none; }
 html .tabs::-webkit-scrollbar { display: none; }
 html .tab {
   flex: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent;

@@ -83,7 +83,7 @@
       const offers = [...((listed && listed.offers) || []), ...Object.entries(p.digital || {}).filter(([, o]) => o.price != null)
         .map(([store, o]) => ({ store, label: { steam: "Steam", fanatical: "Fanatical", ps: "PlayStation", nintendo: "Switch" }[store] || store, ...o,
           as: o.edition || (g.find && g.find[store] && norm(g.find[store]) !== norm(g.title)) ? o.name : "" }))].sort((a, b) => a.price - b.price);
-      return { ...g, links, best, online: offers[0] || null, hit: !!best && g.price != null && total(best) <= g.price };
+      return { ...g, links, best, ...(listed ? { listed: listed.slug } : {}), online: offers[0] || null, hit: !!best && g.price != null && total(best) <= g.price };
     });
   }
   // The tab's sections, in order. A game in stock at his price comes first; one he's trying digitally waits for his verdict.

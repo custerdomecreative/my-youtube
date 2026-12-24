@@ -1,4 +1,4 @@
-// Games > Prices: what's on sale, what's coming out, and everything else on his Backloggd to-play lists (pr-data.js).
+// Games > Buy: what's on sale, what's coming out, and everything else on his Backloggd to-play lists (pr-data.js).
 (() => {
   "use strict";
   const box = document.getElementById("price-list");
@@ -76,7 +76,7 @@
       node("div", { className: "sub" }, [b.as, b.until ? `Ends ${shortDay(b.until)}` : ""].filter(Boolean).join(" · ")),
       node("div", { className: "wl-acts" }, haveEl(g, "I have it, show another"))));
   }
-  const section = (title, list) => (list.length ? [node("h2", { className: "section-label" }, title, node("span", { className: "count" }, String(list.length))), ...list.map(row)] : []);
+  const section = (title, list, of = list.length) => (list.length ? [node("h2", { className: "section-label" }, title, node("span", { className: "count" }, String(of))), ...list.map(row)] : []);
 
   function picker(label, value, options, change) {
     const s = node("select", { className: "channel-filter", ariaLabel: label }, options.map(([v, t]) => node("option", { value: v }, t)));
@@ -90,15 +90,26 @@
     const down = Object.entries(p.stores || {}).filter(([, s]) => !s.ok).map(([k, s]) => `${PW.STORES[k]} couldn't be checked${s.at ? `, so its prices are from ${shortDay(s.at)}` : " yet"}.`);
     return node("p", { className: "hint" }, `Irish prices, checked ${p.checked === PW.today() ? "today" : shortDay(p.checked)}. ${down.join(" ")}`);
   }
+  let allSale = !!Tabs.wanted;        // whether Everything shows the whole On sale list
+  const SOME = 6;
   function render() {
+    if (!Buy.view || Buy.view === "collecting") return void box.replaceChildren();
     if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && editing) return;   // don't wipe a price being typed
     if (!PW.hasList()) {
       const [head, text] = !PW.hasToken() ? ["Sync isn't set up on this device.", "Set it up in Settings (in the Menu) and your games show up here."]
         : PW.isLoaded() ? ["No games yet.", PW.problem() || "Your two to-play lists are copied from Backloggd once a week."] : ["Loading…", ""];
+      if (Buy.q) Buy.count("prices", 0);
       return void box.replaceChildren(node("div", { className: "empty" }, node("strong", {}, head), text));
     }
-    const games = PW.games(onlyStore).filter(x => !onlyList || (x.lists || []).includes(onlyList));
-    const g = PW.groups(games, sort), deal = PW.deal(games), dated = g.coming.filter(x => PW.isDay(x.release.date));
+    if (Buy.q) {      // a search looks through everything; games also wanted for the shelf show there, with both prices
+      const shelf = Buy.view === "buy" ? new Set(COL.games(PW.games()).filter(g => !g.got && g.listed).map(g => g.listed)) : new Set(), order = g => (g.have ? 2 : g.best || g.release ? 0 : 1);
+      const found = PW.games().filter(g => Buy.has(g.title) && !shelf.has(g.slug)).sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title));
+      Buy.count("prices", found.length);
+      return void box.replaceChildren(...section("On your to-play lists", found));
+    }
+    const all = Buy.view === "buy", picking = Buy.view === "sale";      // the pickers are only on On sale
+    const games = PW.games(picking ? onlyStore : "").filter(x => !picking || !onlyList || (x.lists || []).includes(onlyList));
+    const g = PW.groups(games, picking ? sort : "cut"), deal = PW.deal(games), dated = g.coming.filter(x => PW.isDay(x.release.date));
     const bar = node("div", { className: "toolbar wl-bar" },
       picker("Store", onlyStore, [["", "All stores"], ...Object.entries(PW.STORES)], v => { onlyStore = v; store(K.store, v); render(); }),
       picker("List", onlyList, [["", "Both lists"], ["modern", "Modern"], ["classics", "Classics"]], v => { onlyList = v; store(K.list, v); render(); }),
@@ -109,10 +120,18 @@
       d.open = !!(box.querySelector("." + cls) || {}).open;
       return d;
     };
-    box.replaceChildren(...[PW.problem() ? node("div", { className: "warn" }, PW.problem()) : null, bar, deal ? dealCard(deal) : null, ...section("At your price", g.hit), ...section("Coming out", dated), fold("f-later", "Later, or no date yet", g.coming.filter(x => !dated.includes(x))),
-      ...section("On sale", g.sale), ...section("Full price", g.full), fold("f-none", onlyStore ? `Not on ${PW.STORES[onlyStore]}` : "Not sold in these stores", g.none), fold("f-have", "Games you have", g.have), footer()].filter(Boolean));
+    const warn = PW.problem() ? node("div", { className: "warn" }, PW.problem()) : null;
+    const off = g.sale.filter(x => !(all && deal && x.slug === deal.slug)), some = all && !allSale ? off.slice(0, SOME) : off;
+    const more = some.length < off.length ? node("button", { type: "button", className: "more-row" }, `All ${off.length} on sale`) : null;
+    if (more) more.addEventListener("click", () => { allSale = true; render(); });
+    const out = section("Coming out", all && !Tabs.wanted ? dated.slice(0, 3) : dated, dated.length), later = g.coming.filter(x => !dated.includes(x));
+    const full = fold("f-full", "Full price", g.full), none = fold("f-none", picking && onlyStore ? `Not on ${PW.STORES[onlyStore]}` : "Not sold in these stores", g.none), have = fold("f-have", "Games you have", g.have);
+    const kids = Buy.view === "coming" ? [...out, fold("f-later", "Later, or no date yet", later), g.coming.length ? null : node("div", { className: "empty" }, node("strong", {}, "Nothing coming out."), "Games on your lists with a release date show up here.")]
+      : [picking ? bar : null, all && deal ? dealCard(deal) : null, ...section("At your price", g.hit), ...(all ? out : []), ...section("On sale", some, off.length), more, full, none, have];
+    box.replaceChildren(...[warn, ...kids, footer()].filter(Boolean));
     Tabs.reveal(box);
   }
+  Buy.onChange(render);
   PW.onChange(render);
   render();
   PW.load();

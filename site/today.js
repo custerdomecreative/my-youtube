@@ -81,7 +81,7 @@
       leadId = first.h.id;
       box.append(
         kicker(`Today's review · ${q.done + 1} of ${total}`, "accent"),
-        quote(first.h.text, sizeFor(first.h.text.length)),
+        quote(first.h.text, `${sizeFor(first.h.text.length)} brief`),
         cite(first.src, first.h, true),
         el("div", { class: "actions-row" }, el("a", { class: "btn-ink", href: "commonplace.html#review", text: "Begin today's review →" })));
     } else if (total) {
@@ -104,20 +104,45 @@
     return img;
   }
 
-  // Now reading: only a book that's pinned (by hand, or by starting it on Goodreads). When nothing is pinned
-  // (between books), nothing shows. "From your library" and "Your latest note" were taken off in Dec 2026.
-  function renderLibrary() {
-    const box = $("lib");
-    box.replaceChildren();
-    if (!CP.hasToken() || !ready()) return;
-    const reading = CP.nowReading();
-    if (reading && reading.pinned) {
-      const { src } = reading, n = src.highlights.length;
-      box.append(el("div", { class: "block" }, kicker("Now reading"),
-        el("div", { class: "reading" }, el("a", { href: libraryLink(src.id), "aria-hidden": "true", tabindex: "-1" }, coverEl(src)),
-          el("div", {}, el("a", { class: "t", href: libraryLink(src.id), text: src.title }),
-            el("div", { class: "by", text: [src.author, plural(n, "highlight")].filter(Boolean).join(" · ") })))));
+  // ---------- Continue: whatever is on the go, side by side at the top ----------
+  // The book pinned as Now reading (by hand, or by starting it on Goodreads), the games on Backloggd's Playing
+  // shelf, each with a way to add a journal note, and the video last left part-way through.
+  let noteOpen = null;   // the game whose note box is open, so a redraw keeps it
+  function noteBox(g) {
+    const key = `journal:${g.slug}`;   // the same draft as the Games desk's note box
+    const ta = Keep.draft(key, el("textarea", { "aria-label": `A note on ${g.title}`, placeholder: "Where you're up to, what you think…" }));
+    const save = el("button", { class: "save", type: "button", text: "Save note" });
+    const cancel = el("button", { class: "link", type: "button", text: "Cancel" });
+    const close = () => { ta.blur(); noteOpen = null; Keep.drop(key); };
+    save.addEventListener("click", () => { const text = ta.value; if (!text.trim()) return; close(); GM.addTyped(g.slug, text); renderContinue(); });
+    cancel.addEventListener("click", () => { close(); renderContinue(); });
+    return el("div", { class: "add-note open" }, el("div", { class: "by", text: `A note on ${g.title}` }), ta, el("div", { class: "row" }, save, cancel));
+  }
+  // Left part-way: at least a minute in, touched in the last two weeks, not ticked as watched. The newest one.
+  function halfWatched() {
+    const watched = new Set(load("watched-v1", [])), since = Date.now() - 14 * 86400000;
+    const [id, p] = Object.entries(load("progress-v1", {})).filter(([id, p]) => p && p[2] && p[0] >= 60 && p[1] && (p[3] || 0) > since && !watched.has(id)).sort((a, b) => b[1][3] - a[1][3])[0] || [];
+    return id && { id, title: p[2].t, thumb: p[2].th, left: p[1] - p[0], games: p[2].s === "games" };
+  }
+  function renderContinue() {
+    const box = $("cont");
+    if (box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;   // don't take the keyboard away mid-word
+    const items = [], reading = CP.hasToken() && ready() && CP.nowReading();
+    const item = (cls, href, picture, title, under) => el("li", { class: cls }, el("a", { href }, picture, el("span", { class: "t", text: title })), under || null);
+    if (reading && reading.pinned) items.push(item("", libraryLink(reading.src.id), coverEl(reading.src), reading.src.title, reading.src.highlights.length > 0 && el("span", { class: "by", text: plural(reading.src.highlights.length, "highlight") })));
+    const games = window.GM ? GM.playing() : [];
+    for (const g of games) {
+      if (Keep.has(`journal:${g.slug}`)) noteOpen = noteOpen || g.slug;   // a note he hadn't finished
+      const add = el("button", { class: "link", type: "button", "aria-expanded": String(noteOpen === g.slug), "aria-label": `Add a note on ${g.title}`, text: "+ Note" });
+      add.addEventListener("click", () => { noteOpen = g.slug; renderContinue(); const ta = box.querySelector("textarea"); if (ta) ta.focus(); });
+      items.push(item("", "games.html#playing", coverEl({ title: g.title, cover: g.cover }), g.title, add));
     }
+    const v = halfWatched();
+    if (v) items.push(item("video", `${v.games ? "games" : "watch"}.html?v=${encodeURIComponent(v.id)}`, el("img", { class: "cover", src: v.thumb, alt: "", loading: "lazy" }), v.title, el("span", { class: "by", text: `${duration(v.left)} left` })));
+    const open = games.find(g => g.slug === noteOpen), scrolled = (box.querySelector(".cont-items") || {}).scrollLeft || 0;
+    box.hidden = !items.length;
+    box.replaceChildren(...(items.length ? [kicker("Continue"), el("ul", { class: "cont-items" }, items), open && noteBox(open)].filter(Boolean) : []));
+    if (items.length) box.querySelector(".cont-items").scrollLeft = scrolled;
   }
 
   // The first sync decides what's on this device; wait for it (briefly) before picking today's set, so an empty
@@ -128,7 +153,7 @@
     const s = CP.getStatus().state;
     return waited || (s !== "idle" && s !== "syncing");
   }
-  function renderCommonplace() { renderLead(); renderLibrary(); }
+  function renderCommonplace() { renderLead(); renderContinue(); renderEnd(); }
 
   // ---------- News ----------
   async function loadStories(prefix) {
@@ -211,27 +236,7 @@
       el("a", { class: "link-strong", href: "games.html#news", text: "Games news →" })] : []));
   }
 
-  // ---------- Now playing (Backloggd's Playing shelf) and the play journal ----------
-  // Now playing, each game with a way to add a journal note; then Up Next (a private Backloggd list, with
-  // time to beat) and one older journal note a day.
-  let noteOpen = null;   // the game whose note box is open, so a redraw keeps it
-  function addNote(g) {
-    const wrap = el("div", { class: "add-note" });
-    const key = `journal:${g.slug}`;
-    if (noteOpen !== g.slug && !Keep.has(key)) {
-      const b = el("button", { class: "link", type: "button", text: "+ Add a note" });
-      b.addEventListener("click", () => { noteOpen = g.slug; renderPlaying(); const t = $("playing").querySelector("textarea"); if (t) t.focus(); });
-      wrap.append(b);
-      return wrap;
-    }
-    const ta = Keep.draft(key, el("textarea", { "aria-label": `A note on ${g.title}`, placeholder: "Where you're up to, what you think…" }));
-    const save = el("button", { class: "save", type: "button", text: "Save note" });
-    const cancel = el("button", { class: "link", type: "button", text: "Cancel" });
-    save.addEventListener("click", () => { if (ta.value.trim()) { ta.blur(); noteOpen = null; Keep.drop(key); GM.addTyped(g.slug, ta.value); renderPlaying(); } });
-    cancel.addEventListener("click", () => { ta.blur(); noteOpen = null; Keep.drop(key); renderPlaying(); });
-    wrap.append(ta, el("div", { class: "row" }, save, cancel));
-    return wrap;
-  }
+  // ---------- Up next (a private Backloggd list, with time to beat) and one older journal note a day ----------
   // Time to beat: Backloggd's "to finish" figure, unless it's far above what people actually play (UFO 50's 233
   // hours is for all fifty games), then the average play time.
   const hours = g => {
@@ -243,17 +248,8 @@
   function renderPlaying() {
     const box = $("playing");
     if (!window.GM) return;
-    if (box.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") return;   // don't wipe a note being typed
-    const games = GM.playing(), next = GM.upNext().slice(0, 3), note = GM.noteOfTheDay(CP.todayStr());
+    const next = GM.upNext().slice(0, 3), note = GM.noteOfTheDay(CP.todayStr());
     const blocks = [];
-    if (games.length) blocks.push(el("div", { class: "block" }, kicker("Now playing"),
-      ...games.map(g => {
-        const last = GM.latest(g.slug);
-        return el("div", { class: "reading" },
-          el("a", { href: "games.html#playing", "aria-hidden": "true", tabindex: "-1" }, coverEl({ title: g.title, cover: g.cover })),
-          el("div", {}, el("a", { class: "t", href: "games.html#playing", text: g.title }),
-            el("div", { class: last ? "by said" : "by", text: last ? `“${clip(last.text || last.raw, 140)}”` : "No notes yet" }), addNote(g)));
-      })));
     if (next.length) blocks.push(el("div", { class: "block" }, kicker("Up next"),
       el("div", { class: "upnext" }, next.map(g => el("a", { href: g.url, target: "_blank", rel: "noopener" },
         coverEl({ title: g.title, cover: g.cover }), el("div", { class: "t", text: g.title }), hours(g) && el("div", { class: "by", text: hours(g) }))))));
@@ -312,12 +308,12 @@
     if (!window.GM) return;
     const day = CP.todayStr(), blocks = [];
     const g = GM.spotlight(day);
-    if (g) blocks.push(el("article", { class: "gf backlog frame" }, art(g.url, largeCover(g.cover), g.title),
-      el("div", {}, kicker("From your backlog", "accent"),
+    if (g) blocks.push(el("article", { class: "gf otd backlog" }, kicker("From your backlog"), el("div", { class: "otd-body" }, art(g.url, largeCover(g.cover), g.title),
+      el("div", {},
         el("h2", {}, el("a", { href: g.url, target: "_blank", rel: "noopener", text: g.title })),
         el("div", { class: "meta", text: [g.year, g.list, hours(g)].filter(Boolean).join(" · ") }),
         g.why && el("p", { class: "why", text: g.why }),
-        el("div", { class: "more" }, el("a", { href: g.url, target: "_blank", rel: "noopener", text: "On Backloggd ↗" })))));
+        el("div", { class: "more" }, el("a", { href: g.url, target: "_blank", rel: "noopener", text: "On Backloggd ↗" }))))));
     const otd = GM.onThisDay(day);
     if (otd && otd.game) {
       const o = otd.game, link = "https://en.wikipedia.org/wiki/" + encodeURIComponent(o.wiki);
@@ -335,104 +331,68 @@
     box.hidden = !blocks.length;
   }
 
-  // ---------- New in games: the newest games video and games podcast episode ----------
-  let gamesVideos = null, gamePods = null;
-  function renderGamesRow() {
-    const box = $("gamesrow");
-    const items = [];
-    if (gamesVideos) {
-      const watched = new Set(load("watched-v1", [])), later = laterIds("games-later-v1");
-      const v = gamesVideos.find(x => !watched.has(x.id) && !later.has(x.id));
-      if (v) items.push(el("a", { class: "watch-item", href: `games.html?v=${encodeURIComponent(v.id)}` }, el("img", { class: "thumb", src: v.thumbnail, alt: "", loading: "lazy" }),
-        el("div", {}, el("div", { class: "h", text: v.title }), el("div", { class: "src", text: [v.channel, ago(v.published)].filter(Boolean).join(" · ") }))));
-    }
-    if (gamePods && gamePods.stories) {
-      const read = readSet(), fortnight = Date.now() - 14 * 86400000;
-      const e = gamePods.stories.filter(x => !read.has(x.id) && new Date(x.published) > fortnight).sort((a, b) => (a.published < b.published ? 1 : -1))[0];
-      if (e) items.push(el("article", {}, kicker(`Listen · ${e.source}`, "small"),
-        el("a", { class: "h", href: e.link, target: "_blank", rel: "noopener", "data-played": e.id, text: e.title }),
-        el("div", { class: "src", text: [ago(e.published), e.duration ? duration(e.duration) : ""].filter(Boolean).join(" · ") + ` · ${e.app || "Podcasts"} ↗` })));
-    }
-    box.hidden = !items.length;
-    box.replaceChildren(...(items.length ? [el("div", { class: "watch-head" }, kicker("New in games"), el("a", { href: "games.html#videos", text: "Games desk →" })),
-      el("div", { class: "watch-items" }, items)] : []));
+  // ---------- Listen and watch ----------
+  // One short list: the newest episode of each show and the newest newsletter from the last week, the newest games
+  // podcast and games video, and the video saved to Watch Later most recently. Nothing played, read or watched.
+  let listenData = null, gamePods = null, gamesVideos = null;
+  const MEDIA_ROWS = 6;
+  function mediaPicks() {
+    const read = readSet(), watched = new Set(load("watched-v1", [])), newest = (a, b) => (a.published < b.published ? 1 : -1);
+    const fresh = (data, days, later) => ((data && data.stories) || []).filter(s => !read.has(s.id) && !later.has(s.id) && Date.now() - new Date(s.published) < days * 86400000).sort(newest);
+    const picks = [], seen = new Set();
+    for (const s of fresh(listenData, 7, laterIds("listen-later-v1"))) if (!seen.has(s.source)) { seen.add(s.source); picks.push({ s }); }
+    const pod = fresh(gamePods, 14, new Set())[0];
+    if (pod) picks.push({ s: pod });
+    const gamesLater = laterIds("games-later-v1"), gv = (gamesVideos || []).find(v => !watched.has(v.id) && !gamesLater.has(v.id));
+    if (gv) picks.push({ v: gv, page: "games.html" });
+    const saved = load("later-v1", []).filter(v => !watched.has(v.id)).pop();
+    if (saved) picks.push({ v: saved, page: "watch.html", saved: true });
+    return picks.slice(0, MEDIA_ROWS);
+  }
+  function renderMedia() {
+    const box = $("media"), picks = mediaPicks();
+    const line = parts => parts.filter(Boolean).join(" · ");
+    box.hidden = !picks.length;
+    box.replaceChildren(...(picks.length ? [kicker("Listen and watch"), el("div", { class: "media-items" }, picks.map(({ s, v, page, saved }) => {
+      if (v) return el("a", { class: "watch-item", href: `${page}?v=${encodeURIComponent(v.id)}` }, el("img", { class: "thumb small", src: v.thumbnail, alt: "", loading: "lazy" }),
+        el("div", {}, el("div", { class: "h", text: v.title }), el("div", { class: "src", text: line([saved ? "Saved" : "New video", v.channel]) })));
+      const podcast = s.kind === "podcast", mark = el("span", { class: "thumb small mark", "aria-hidden": "true", text: podcast ? "♪" : "¶" });
+      return el("a", { class: "watch-item", ...(podcast ? { href: s.link, target: "_blank", rel: "noopener", "data-played": s.id } : { href: s.text ? `listen.html?story=${encodeURIComponent(s.id)}` : s.link, ...storyAttrs(s) }) }, mark,
+        el("div", {}, el("div", { class: "h", text: s.title }), el("div", { class: "src", text: line([s.source, podcast ? s.duration && duration(s.duration) : minutesToRead(s) && `${minutesToRead(s)} min read`, podcast && `${(s.app || "NYT app").replace(/^the /, "")} ↗`]) })));
+    })), el("div", { class: "media-links" }, el("a", { href: "listen.html", text: "Listen →" }), el("a", { href: "watch.html", text: "Watch →" }), el("a", { href: "games.html#videos", text: "Games videos →" }))] : []));
   }
   // Opening an episode counts as played (the same synced ticks as Podcasts & Newsletters).
-  $("gamesrow").addEventListener("click", e => {
+  $("media").addEventListener("click", e => {
     const a = e.target.closest("a[data-played]");
     if (!a) return;
     const ids = load("news-read-v1", []);
     if (!ids.includes(a.dataset.played)) { ids.push(a.dataset.played); try { localStorage.setItem("news-read-v1", JSON.stringify(ids)); } catch (err) {} }
-    setTimeout(renderGamesRow, 300);
+    setTimeout(renderMedia, 300);
   });
 
-  // ---------- Podcasts & Newsletters ----------
-  // The newest episode of each show and the newest newsletter issue from the last week, if not played or read yet.
-  let listenData = null;
-  function renderListen() {
-    const box = $("listen");
-    const read = readSet(), later = laterIds("listen-later-v1"), week = Date.now() - 7 * 86400000;
-    const fresh = (listenData && listenData.stories || []).filter(s => !read.has(s.id) && !later.has(s.id) && new Date(s.published) > week);
-    const picks = [], seen = new Set();
-    for (const s of fresh.slice().sort((a, b) => (a.published < b.published ? 1 : -1))) {
-      if (seen.has(s.source)) continue;
-      seen.add(s.source);
-      picks.push(s);
-    }
-    box.hidden = !picks.length;
-    box.replaceChildren(...(picks.length ? [
-      el("div", { class: "watch-head" }, kicker("Podcasts & Newsletters"), el("a", { href: "listen.html", text: "All episodes and issues →" })),
-      el("div", { class: "ai-items" }, picks.map(s => s.kind === "podcast"
-        ? el("article", {}, kicker(`Listen · ${s.source}`, "small"),
-            el("a", { class: "h", href: s.link, target: "_blank", rel: "noopener", "data-played": s.id, text: s.title }),
-            el("div", { class: "src", text: [ago(s.published), s.duration ? duration(s.duration) : ""].filter(Boolean).join(" · ") + ` · ${(s.app || "the NYT app").replace(/^the /, "")} ↗` }))
-        : el("article", {}, kicker(`Read · ${s.source}`, "small"),
-            el("a", { class: "h", href: s.text ? `listen.html?story=${encodeURIComponent(s.id)}` : s.link, ...storyAttrs(s), text: s.title }),
-            minutesToRead(s) ? el("div", { class: "src", text: `${minutesToRead(s)} min read` }) : null))),
-    ] : []));
-  }
-  // Opening an episode in the NYT app counts as played (the same synced ticks as Podcasts & Newsletters).
-  $("listen").addEventListener("click", e => {
-    const a = e.target.closest("a[data-played]");
-    if (!a) return;
-    const ids = load("news-read-v1", []);
-    if (!ids.includes(a.dataset.played)) { ids.push(a.dataset.played); try { localStorage.setItem("news-read-v1", JSON.stringify(ids)); } catch (err) {} }
-    setTimeout(renderListen, 300);
-  });
-
-  // ---------- Watch ----------
-  // The three videos most recently saved to the watch list that aren't watched yet.
-  function renderWatch() {
-    const box = $("watch");
-    const watched = new Set(load("watched-v1", []));
-    const saved = load("later-v1", []).filter(v => !watched.has(v.id));
-    box.hidden = !saved.length;
-    if (!saved.length) return box.replaceChildren();
-    const progress = load("progress-v1", {});
-    box.replaceChildren(
-      el("div", { class: "watch-head" }, kicker("Watch"), el("a", { href: "watch.html#later", text: `Your watch list (${saved.length}) →` })),
-      el("div", { class: "watch-items" }, saved.slice(-3).reverse().map(v => {
-        const len = progress[v.id] && progress[v.id][1] ? duration(progress[v.id][1]) : "";
-        return el("a", { class: "watch-item", href: `watch.html?v=${encodeURIComponent(v.id)}` }, el("img", { class: "thumb", src: v.thumbnail, alt: "", loading: "lazy" }),
-          el("div", {}, el("div", { class: "h", text: v.title }), el("div", { class: "src", text: [v.channel, len || ago(v.published)].filter(Boolean).join(" · ") })));
-      })));
+  // ---------- The end of the page: only says "up to date" when it's true ----------
+  function renderEnd() {
+    const left = [];
+    if (newsData && newsData.stories) { const n = todaysPaper(newsData.stories, "news-later-v1").length; if (n) left.push(el("a", { href: "news.html", text: `${n} ${n === 1 ? "story" : "stories"} in today's paper` })); }
+    if (CP.hasToken() && ready()) { const n = CP.dailyQueue().pending.length; if (n) left.push(el("a", { href: "commonplace.html#review", text: `${plural(n, "passage")} to review` })); }
+    $("uptodate").replaceChildren(...(left.length ? ["Still to go: ", left[0], left[1] && " and ", left[1]].filter(Boolean) : newsData ? ["You're up to date. That's today's edition."] : []));
   }
 
   // ---------- go ----------
-  function renderAll() { renderCommonplace(); renderNews(); renderGamesNews(); renderPlaying(); renderWish(); renderGamesFeature(); renderListen(); renderGamesRow(); renderWatch(); }
+  function renderAll() { renderCommonplace(); renderNews(); renderGamesNews(); renderPlaying(); renderWish(); renderGamesFeature(); renderMedia(); }
   renderAll();
 
   CP.onChange(() => { clearTimeout(renderAll.t); renderAll.t = setTimeout(renderCommonplace, 200); });
   CP.onStatus(() => { clearTimeout(renderAll.t); renderAll.t = setTimeout(renderCommonplace, 200); });
   CP.init();
 
-  loadStories("").then(d => { newsData = d; renderNews(); });
-  loadStories("listen-").then(d => { listenData = d; renderListen(); });
+  loadStories("").then(d => { newsData = d; renderNews(); renderEnd(); });
+  loadStories("listen-").then(d => { listenData = d; renderMedia(); });
   loadStories("games-").then(d => { gamesNews = d; renderGamesNews(); });
-  loadStories("gamepods-").then(d => { gamePods = d; renderGamesRow(); });
-  DataCache.load("games-videos.json").then(d => { gamesVideos = d.videos || []; renderGamesRow(); }).catch(() => {});
+  loadStories("gamepods-").then(d => { gamePods = d; renderMedia(); });
+  DataCache.load("games-videos.json").then(d => { gamesVideos = d.videos || []; renderMedia(); }).catch(() => {});
   if (window.PW) { PW.onChange(renderWish); PW.load(); }
-  if (window.GM) { GM.onChange(() => { renderPlaying(); renderGamesFeature(); }); GM.loadPlaying().then(renderPlaying); GM.loadLists(); GM.sync(); }
+  if (window.GM) { GM.onChange(() => { renderContinue(); renderPlaying(); renderGamesFeature(); }); GM.loadPlaying().then(renderContinue); GM.loadLists(); GM.sync(); }
   DataCache.load("videos.json")
     .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
 
@@ -444,5 +404,5 @@
   window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
   // Another device changed something: redraw instead of reloading the page.
   window.onStateSynced = renderAll;
-  window.addEventListener("storage", e => { if (/^(watched-v1|later-v1|news-read-v1|news-later-v1|listen-later-v1|games-later-v1|games-news-later-v1)$/.test(e.key || "")) { renderNews(); renderGamesNews(); renderListen(); renderGamesRow(); renderWatch(); } });
+  window.addEventListener("storage", e => { if (/^(watched-v1|later-v1|news-read-v1|news-later-v1|listen-later-v1|games-later-v1|games-news-later-v1|progress-v1)$/.test(e.key || "")) { renderNews(); renderGamesNews(); renderContinue(); renderMedia(); renderEnd(); } });
 })();

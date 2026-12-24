@@ -7,12 +7,12 @@ published with GitHub Pages, and it opens on Today.
 
 | Section | Page | What it is |
 | --- | --- | --- |
-| Today | `index.html` | The front page: today's review, today's paper and games headlines, Now reading (only when a book is pinned), Now playing (add a journal note from here), Up next, From your journal, New in games, podcasts and newsletters, your watch list. Built on this device from the other sections' data. |
+| Today | `index.html` | The front page: **Continue** (the pinned book, the games being played with *+ Note*, half-watched videos), today's review, news and games headlines, a backlog game, On this day, Up next, a game on sale, and one short **Listen and watch** list. The end says what's still to go, or that you're up to date. Built on this device from the other sections' data. |
 | Commonplace Book | `commonplace.html` | Highlights and review (private, see below). On the phone tab bar it's "Book". |
 | Writing | `writing.html` | Fiction: stories with drafts that save as you type, story notes (characters, places, world), editor's notes from Claude (it comments, never writes your prose), saved versions, an Ideas inbox (typed, a Commonplace highlight's **Story idea** button, or text shared to Save quote starting "Story idea") and Progress (words and writing days per week up to the end-of-March review). Private, synced to `writing/` in the state repository. On the phone tab bar it's "Write". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
 | Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
-| Games | `games.html` | Four tabs: **Playing** (the games on the Backloggd "Playing" shelf, each with its play journal), **News** (games feeds), **Videos** (the games channels) and **Podcasts** (games podcasts). |
+| Games | `games.html` | Three parts: **Play** (the games being played, each with its play journal, Up next and the backlog), **Follow** (games news, videos and podcasts in one feed, or one kind at a time) and **Buy** (what's on sale, coming out and wanted for the shelf, with one search box). Old links such as `#prices` still work. |
 | Search | `find.html` | The magnifying glass at the top (or `/` on a keyboard): one search across highlights, books, the play journal, games, stories, podcasts, newsletters and videos. Nothing typed is sent anywhere. |
 | Settings | `settings.html` | In the Menu: the two GitHub tokens, the news password and the Anthropic key (each kept on the device only and checked as it's saved), and when each automatic job last ran (`site/jobs.js`). |
 | Watch | `watch.html` | The watch list (everything but the games channels), with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. **Queue** plays videos one after another: tap *Add to queue* on any video (Watch, Channels, Lectures or the Games desk), play one, and the next starts in the same player when it ends. An *Up next* list sits under the playing video. One queue, synced between devices; works for videos played in the app, not on YouTube itself. |
@@ -48,8 +48,8 @@ page where the site allows it (not NYT).
 - **Today's paper** is RTÉ News, BBC World and the NYT from the last 24 hours, plus
   at most one rugby or football story from BBC Sport (VGC is on the Games desk). Which stories
   make the paper is decided in `site/paper.js`, shared with the front page so they
-  always agree; edit the sport word lists at the top of that file. The paper is
-  chosen before you start reading, so it only gets shorter. Everything else
+  always agree; edit the sport word lists at the top of that file. It stops at
+  15 stories (`SIZE` in that file). The paper is chosen before you start reading, so it only gets shorter. Everything else
   (The Verge, other sport, older stories) is in **All stories**, one tap deeper.
 - The story data is encrypted with the `NEWS_PASSWORD` repository secret
   before publishing, so the public page is unreadable without it. Each device
@@ -79,7 +79,7 @@ unread issue from the last week.
 
 ## Games desk
 
-`games.html` has five tabs:
+`games.html` has three parts: Play, Follow (News, Videos, Podcasts) and Buy (On sale, Coming out, Shelf). What each is made from:
 
 - **Playing**: the games on the Backloggd "Playing" shelf (user `custerdome`), from
   `playing.json` at the top of this repository, which the update job publishes as
