@@ -111,41 +111,46 @@ const NewsCore = (() => {
     return blocks;
   }
 
-  // One story. `st` is the page's state: st.read (a Set of ids), st.later (saved stories, oldest first),
-  // st.save() to write both, and st.changed(story, paint) which the page uses to repaint after a change.
+  // Ticks, shared by the cards and the article page. `st` is the page's state: st.read (a Set of ids),
+  // st.later (saved stories, oldest first) and st.save() to write both.
+  function setRead(st, s, value) {
+    if (value) { st.read.add(s.id); st.later = st.later.filter(x => x.id !== s.id); } else st.read.delete(s.id);
+    st.save();
+  }
+  function setLater(st, s, value) {
+    st.later = st.later.filter(x => x.id !== s.id);
+    if (value) { st.later.push(s); st.read.delete(s.id); }
+    st.save();
+  }
+
+  // One story. The page also gives st.changed(story, paint), used to repaint after a change, and st.list(),
+  // the stories showing, so the article page (reader.js) knows what's next.
   function storyCard(s, st) {
     const isLater = () => st.later.some(x => x.id === s.id);
-    const readBtn = s.text
-      ? el("button", { className: "tick", textContent: "Read" })
-      : el("a", { className: "tick", textContent: `Read on ${s.source} ↗`, href: s.link, target: "_blank", rel: "noopener" });
+    const away = { href: s.link, target: "_blank", rel: "noopener" };
+    const open = () => Reader.open(s, st);
+    const readBtn = s.text ? el("button", { className: "tick", textContent: "Read" }) : el("a", { className: "tick", textContent: `Read on ${s.source} ↗`, ...away });
+    const headline = s.text ? el("button", { type: "button", className: "title-link", textContent: s.title }) : el("a", { className: "title-link", textContent: s.title, ...away });
+    if (s.text) for (const b of [readBtn, headline]) b.addEventListener("click", open);
     const laterBtn = el("button", { className: "tick later" });
     const doneBtn = el("button", { className: "tick" });
     const top = el("div", { className: "story-top" }, [
       el("div", { className: "text" }, [
         el("div", { className: "sub", textContent: `${s.source} · ${ago(s.published)}` }),
-        el("p", { className: "title", textContent: s.title }),
+        el("p", { className: "title" }, [headline]),
         el("p", { className: "summary", textContent: s.summary }),
       ]),
     ]);
     if (s.image) {
       const img = el("img", { className: "thumb", src: s.image, alt: "", loading: "lazy" });
       img.addEventListener("error", () => img.remove());
+      img.addEventListener("click", () => headline.click());
       top.append(img);
     }
     const node = el("article", { className: "card story" }, [
       top, el("div", { className: "story-actions" }, [readBtn, laterBtn, doneBtn]),
     ]);
     node.dataset.id = s.id;
-
-    let reader = null;
-    if (s.text) readBtn.addEventListener("click", () => {
-      if (reader) { reader.remove(); reader = null; readBtn.textContent = "Read"; return; }
-      const finish = el("button", { className: "tick done", textContent: "Done — mark as read" });
-      finish.addEventListener("click", () => markRead(true));
-      reader = el("div", { className: "reader" }, [...readerBlocks(s), finish]);
-      node.append(reader);
-      readBtn.textContent = "Close";
-    });
 
     function paint() {
       const r = st.read.has(s.id), l = isLater();
@@ -154,20 +159,11 @@ const NewsCore = (() => {
       laterBtn.classList.toggle("on", l);
       laterBtn.textContent = l ? "Saved ✓" : "Read later";
     }
-    function afterChange() { st.save(); st.changed(s, paint); }
-    function markRead(value) {
-      if (value) { st.read.add(s.id); st.later = st.later.filter(x => x.id !== s.id); } else st.read.delete(s.id);
-      afterChange();
-    }
-    laterBtn.addEventListener("click", () => {
-      if (isLater()) st.later = st.later.filter(x => x.id !== s.id);
-      else { st.later.push(s); st.read.delete(s.id); }
-      afterChange();
-    });
-    doneBtn.addEventListener("click", () => markRead(!st.read.has(s.id)));
+    laterBtn.addEventListener("click", () => { setLater(st, s, !isLater()); st.changed(s, paint); });
+    doneBtn.addEventListener("click", () => { setRead(st, s, !st.read.has(s.id)); st.changed(s, paint); });
     paint();
     return node;
   }
 
-  return { load, store, el, ago, keyFromPassword, decrypt, savedKey, forgetKey, wireUnlock, readerBlocks, storyCard };
+  return { load, store, el, ago, keyFromPassword, decrypt, savedKey, forgetKey, wireUnlock, readerBlocks, storyCard, setRead, setLater };
 })();

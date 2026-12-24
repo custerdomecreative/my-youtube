@@ -76,7 +76,7 @@
 .actions-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
 .btn-ink { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; background: var(--ink); color: var(--bg); border-radius: var(--r); font: 700 15px var(--sans); }
 .front a.btn-ink:hover { text-decoration: none; opacity: 0.9; }
-.link-strong { display: block; width: fit-content; margin: 14px auto 0; font: 700 15px var(--sans); color: var(--accent); }
+.link-strong { display: block; width: fit-content; margin: 8px auto 0; padding: 8px 12px; font: 700 15px var(--sans); color: var(--accent); }
 
 /* now reading, note */
 .reading { display: flex; gap: 16px; align-items: center; }
@@ -90,7 +90,7 @@
 #gnews, #wish { margin-top: 32px; }
 
 .add-note { margin-top: 4px; font-size: 13px; }
-.add-note button.link { background: none; border: 0; padding: 4px 0; font: 700 14px var(--sans); color: var(--accent); cursor: pointer; }
+.add-note button.link { background: none; border: 0; padding: 8px 0; font: 700 14px var(--sans); color: var(--accent); cursor: pointer; }
 .add-note textarea { display: block; width: 100%; box-sizing: border-box; min-height: 56px; margin: 6px 0; font: 15px/1.4 var(--serif); padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r); background: transparent; color: inherit; }
 .add-note .row { display: flex; gap: 12px; align-items: center; }
 .add-note .save { font: 600 13px/1 inherit; padding: 6px 12px; border-radius: var(--r); border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }

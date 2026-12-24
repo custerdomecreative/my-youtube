@@ -314,6 +314,7 @@
     if (tab === "channels") Channels.route();
     else if (tab === "lectures") { if (shownTab !== "lectures") Lectures.show(); }
     else document.title = "Watch · The Margin";
+    if (shownTab && shownTab !== tab) window.scrollTo(0, 0);
     shownTab = tab;
   }
   window.addEventListener("hashchange", showTab);
