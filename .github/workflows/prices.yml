@@ -1,6 +1,6 @@
 # Prices and release dates for the games on Aaron's Backloggd to-play lists (scripts/prices.py), once a day.
 # Reads games/pricelist.json in the private state repository and writes games/prices.json there, for
-# Games > Prices and Today. Run it by hand from the Actions tab to check now.
+# Games > Prices and Today. Then the same for Games > Collecting (scripts/collecting.py). Run it by hand from the Actions tab to check now.
 #
 # Needs the STATE_TOKEN repository secret (the same one as goodreads.yml). The logs are public: the script
 # only prints counts.
@@ -29,3 +29,8 @@ jobs:
         env:
           STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
         run: python3 scripts/prices.py
+      - name: Check the collecting list
+        if: always()
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
+        run: python3 scripts/collecting.py

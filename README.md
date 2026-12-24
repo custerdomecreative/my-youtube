@@ -101,6 +101,7 @@ unread issue from the last week.
   format as `listen-feeds.json`; played ticks are shared with Podcasts & Newsletters.
 - **Prices**: what the games on two Backloggd to-play lists (Classics To Play and Modern
   Games to Play) cost in Ireland, and when the unreleased ones come out (below).
+- **Collecting**: the physical games he wants for the shelf, and the ones on it (below).
 
 Read and watched ticks are shared with News and Watch; Read Later and Watch Later
 are the Games ones (`games-news-later-v1`, `games-later-v1`), synced like the rest.
@@ -124,6 +125,19 @@ files are in `games/` in the private state repository:
 Today shows one game on sale under **On sale from your lists**, and for three days any price
 drop, new release date or game that has come out. The logs are public, so the script prints
 counts only. Tests: `python3 tests/prices_test.py` and `node tests/pr-data.test.js`.
+
+### Collecting (`site/collecting.js`, `site/col-data.js`)
+
+The list came from Notion once, in December 2026, and lives in `games/collecting.json` in the
+private state repository, changed only by the app. **Got it** puts a game on the shelf and asks
+what it cost. **Got it digitally** moves it to *Trying digitally*, which then asks whether it
+earned a physical copy. **Add a game** looks on the to-play lists, then Wikipedia, for the cover.
+
+`scripts/collecting.py` runs after `prices.py` in the *Game prices* workflow and writes
+`games/collecting-prices.json`: CeX's price and stock for each game with a CeX link, and digital
+prices for the games `prices.py` doesn't cover. Amazon, Smyths and Fangamer rule out automatic
+checks in their terms, so the app only links to them. A shop that refuses the check isn't tried
+again that day. Tests: `python3 tests/collecting_test.py` and `node tests/col-data.test.js`.
 
 ### The play journal (`site/gm-data.js`)
 
