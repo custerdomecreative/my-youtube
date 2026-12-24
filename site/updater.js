@@ -6,20 +6,21 @@
 // (if this device has a token and isn't in its cooldown). If another device
 // already started one, it waits for that instead of starting a second.
 //
-// The token is a GitHub fine-grained token with "Actions: Read and write" on
-// this repository, pasted in once and kept on this device only.
+// It uses the update token from Settings, a GitHub fine-grained token with "Actions: Read and write" on this
+// repository only. Without one it tries the token that saves his data, which did both jobs until Dec 2026.
 (() => {
   const REPO = "custerdomecreative/my-youtube";
   const WORKFLOW = "update.yml";
   const COOLDOWN_MINUTES = 30;          // per device; change or set to 0
   const STALE_MINUTES = 30;             // auto-update when data is older than this
-  const KEYS = { token: "gh-token-v1", last: "update-last-v1", running: "update-running-v1", lock: "update-lock-v1" };
+  const KEYS = { token: "gh-actions-token-v1", shared: "gh-token-v1", last: "update-last-v1", running: "update-running-v1", lock: "update-lock-v1" };
   const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  const token = () => get(KEYS.token) || get(KEYS.shared);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const api = (path, opts = {}) => fetch(`https://api.github.com/repos/${REPO}${path}`, {
     cache: "no-store", ...opts,
-    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${get(KEYS.token)}`, ...(opts.headers || {}) },
+    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
   });
   // While waiting for an update, always ask the server; on opening a page, the copy kept on the device will do.
   const dataUpdatedAt = async (fresh = true) => {
@@ -39,12 +40,11 @@
   box.append(updated, btn);
 
   let polling = false;
-  // A video open (playing or paused) or an article being read: never reload
-  // under it. Offer the new data on the button instead.
-  const busy = () => document.querySelector(".player iframe, .reader, .pseudo-fs");
+  // A video open (playing or paused), an article being read or something being typed (keep.js): never
+  // reload under it. Offer the new data on the button instead.
   let offered = false;
   function reloadOrOffer(label = "↻ New videos ready, tap to show") {
-    if (!busy()) return location.reload();
+    if (!Keep.busy()) return location.reload();
     offered = true;
     btn.disabled = false;
     btn.classList.add("attention");
@@ -131,19 +131,20 @@
     return false;
   }
 
-  // The saved token works but can't start updates, usually because it's a different one (say, the voice notes
-  // Shortcut's, which syncs fine). Offer to swap it. `previous` is set when a swapped-in token was refused too.
+  // The saved token works but can't start updates, usually because it's the one that only saves his data. Offer to
+  // add one for updates; the other is never touched. `previous` is set when a token just entered was refused too:
+  // what was there before it ("" for nothing).
   function replaceToken(reason, previous) {
-    if (previous) set(KEYS.token, previous);   // the old one may still be what keeps sync working
+    if (previous != null) set(KEYS.token, previous || null);
     const entered = prompt(
-      (previous ? "GitHub won't let that token run the update either, so the old one was put back." : "The token saved on this device isn't allowed to run the update.") +
+      (previous != null ? "GitHub won't let that token run the update either, so it wasn't kept." : "The token saved on this device isn't allowed to run the update.") +
       (reason ? `\nGitHub says: ${reason}` : "") +
-      "\n\nPaste a different one to replace it, or cancel to keep it. It needs my-youtube and my-youtube-state, " +
-      'with "Actions" and "Contents" set to "Read and write".');
-    const token = (entered || "").trim(), old = get(KEYS.token);
-    if (!token || token === old) return paint();
-    set(KEYS.token, token);
-    return start(false, old);
+      '\n\nPaste one for updates: it needs the my-youtube repository only, with "Actions" set to "Read and write". ' +
+      "Settings, in the Menu, has a link that makes one. Your saved data isn't affected.");
+    const fresh = (entered || "").trim(), old = get(KEYS.token);
+    if (!fresh || fresh === token()) return paint();
+    set(KEYS.token, fresh);
+    return start(false, old || "");
   }
 
   // Start an update run. `auto` runs stay silent on problems. `previous` is the token just replaced, if any.
@@ -160,9 +161,9 @@
     }
     if (res.status === 401) {
       // Only forget a token GitHub says is invalid or expired.
-      set(KEYS.token, null);
-      if (previous) return replaceToken("that token is invalid or expired", previous);
-      if (!auto) alert("GitHub says that token is invalid or expired. Tap Update now again to enter a new one.");
+      set(get(KEYS.token) ? KEYS.token : KEYS.shared, null);
+      if (previous != null) return replaceToken("that token is invalid or expired", previous);
+      if (!auto) alert("GitHub says that token is invalid or expired. Add a new one in Settings, in the Menu.");
       return paint();
     }
     if (res.status === 403 || res.status === 404 || res.status === 429) {
@@ -188,7 +189,7 @@
   // On opening or returning to a page: update if the data is stale.
   let checking = false;
   async function autoUpdate() {
-    if (checking || polling || !get(KEYS.token) || minutesLeft() > 0) return;
+    if (checking || polling || !token() || minutesLeft() > 0) return;
     checking = true;
     try {
       if (joinRunning()) return;
@@ -215,15 +216,8 @@
   }
 
   btn.addEventListener("click", async () => {
-    if (offered) return location.reload();
-    if (!get(KEYS.token)) {
-      const token = prompt(
-        "Paste your GitHub update token. It's stored on this device only.\n\n" +
-        "Create one at GitHub → Settings → Developer settings → Fine-grained tokens, " +
-        `with access to ${REPO} only and "Actions: Read and write".`);
-      if (!token || !token.trim()) return;
-      set(KEYS.token, token.trim());
-    }
+    if (offered) return Keep.okToReload() && location.reload();
+    if (!token()) return void (location.href = "settings.html");
     if (minutesLeft() > 0) return paint();
     start(false);
   });

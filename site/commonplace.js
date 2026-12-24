@@ -58,7 +58,11 @@
     main.append((views[route.name] || reviewView)(route));
   }
   document.querySelectorAll("#views .tab").forEach(b => b.addEventListener("click", () => { if (location.hash === "#" + b.dataset.view) render(); else go(b.dataset.view); }));
-  window.addEventListener("hashchange", render);
+  window.addEventListener("hashchange", () => {
+    render();
+    // Somewhere new opens at the top; Back and Forward keep the browser's own place.
+    if (!(history.state && history.state.seen)) { history.replaceState({ seen: true }, ""); window.scrollTo(0, 0); }
+  });
 
   // New data arrived (a sync, a cover): redraw the list views, but never while typing or mid-review.
   let redrawTimer = null;
@@ -83,7 +87,8 @@
   function setupView() {
     return el("div", { class: "empty" },
       el("strong", { text: "Commonplace Book needs sync set up" }),
-      el("p", { class: "hint", text: "Your highlights are kept in your private repository, never on the public site. Open Watch and tap “Update now” once to paste your GitHub token, then come back." }),
+      el("p", { class: "hint", text: "Your highlights are kept in your private repository, never on the public site. Add your GitHub token in Settings, once on each device." }),
+      el("a", { class: "btn primary", href: "settings.html", text: "Open Settings" }),
       el("a", { class: "btn primary", href: "watch.html", text: "Open sync setup" }));
   }
   // Cover image, or the title set in Alegreya on a tinted card.

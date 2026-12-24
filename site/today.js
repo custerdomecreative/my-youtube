@@ -48,7 +48,7 @@
   const quote = (text, cls) => el("blockquote", { class: `quote ${cls}` }, `“${text}”`);
   function setupNote() {
     return el("div", {}, el("p", { class: "quiet", text: "Commonplace Book needs sync set up." }),
-      el("a", { class: "link-strong", href: "watch.html", text: "Open Watch to set it up →" }));
+      el("a", { class: "link-strong", href: "settings.html", text: "Set it up in Settings →" }));
   }
 
   // ---------- Commonplace: lead (today's review) and now reading ----------
@@ -217,17 +217,18 @@
   let noteOpen = null;   // the game whose note box is open, so a redraw keeps it
   function addNote(g) {
     const wrap = el("div", { class: "add-note" });
-    if (noteOpen !== g.slug) {
+    const key = `journal:${g.slug}`;
+    if (noteOpen !== g.slug && !Keep.has(key)) {
       const b = el("button", { class: "link", type: "button", text: "+ Add a note" });
       b.addEventListener("click", () => { noteOpen = g.slug; renderPlaying(); const t = $("playing").querySelector("textarea"); if (t) t.focus(); });
       wrap.append(b);
       return wrap;
     }
-    const ta = el("textarea", { "aria-label": `A note on ${g.title}`, placeholder: "Where you're up to, what you think…" });
+    const ta = Keep.draft(key, el("textarea", { "aria-label": `A note on ${g.title}`, placeholder: "Where you're up to, what you think…" }));
     const save = el("button", { class: "save", type: "button", text: "Save note" });
     const cancel = el("button", { class: "link", type: "button", text: "Cancel" });
-    save.addEventListener("click", () => { if (ta.value.trim()) { ta.blur(); noteOpen = null; GM.addTyped(g.slug, ta.value); renderPlaying(); } });
-    cancel.addEventListener("click", () => { noteOpen = null; renderPlaying(); });
+    save.addEventListener("click", () => { if (ta.value.trim()) { ta.blur(); noteOpen = null; Keep.drop(key); GM.addTyped(g.slug, ta.value); renderPlaying(); } });
+    cancel.addEventListener("click", () => { ta.blur(); noteOpen = null; Keep.drop(key); renderPlaying(); });
     wrap.append(ta, el("div", { class: "row" }, save, cancel));
     return wrap;
   }
@@ -431,9 +432,11 @@
   loadStories("gamepods-").then(d => { gamePods = d; renderGamesRow(); });
   DataCache.load("games-videos.json").then(d => { gamesVideos = d.videos || []; renderGamesRow(); }).catch(() => {});
   if (window.PW) { PW.onChange(renderWish); PW.load(); }
-  if (window.GM) { GM.onChange(() => { renderPlaying(); renderGamesFeature(); }); GM.loadPlaying().then(renderPlaying); GM.loadUpNext(); GM.loadBacklog(); GM.sync(); }
+  if (window.GM) { GM.onChange(() => { renderPlaying(); renderGamesFeature(); }); GM.loadPlaying().then(renderPlaying); GM.loadLists(); GM.sync(); }
   DataCache.load("videos.json")
     .then(d => { $("updated").textContent = d.updated ? `Updated ${ago(d.updated)}` : ""; }).catch(() => {});
+
+  if (window.Jobs) Jobs.checkSoon();   // the Menu says so if an automatic job has stopped
 
   // Back to the page, or a new day: redraw from what's saved on this device.
   const refresh = () => { if (!document.hidden) { renderAll(); } };

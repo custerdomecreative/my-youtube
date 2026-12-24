@@ -4,11 +4,12 @@ const assert = require("assert"), fs = require("fs"), path = require("path"), vm
 const code = fs.readFileSync(path.join(__dirname, "../site/updater.js"), "utf8");
 
 // answers: token -> [status, message]; prompts: what's typed, in order (null is Cancel)
-async function press(answers, prompts, { stale = false } = {}) {
-  const store = new Map([["gh-token-v1", "old"]]), asked = [], alerts = [], tried = [];
+async function press(answers, prompts, { stale = false, update } = {}) {
+  const store = new Map([["gh-token-v1", "old"], ...(update ? [["gh-actions-token-v1", update]] : [])]), asked = [], alerts = [], tried = [];
   const el = () => ({ classList: { add() {} }, append() {}, replaceWith() {}, addEventListener(n, f) { this[n] = f; } });
   const btn = el(), made = [btn, el()];
   const ctx = {
+    Keep: { busy: () => false, okToReload: () => true },
     console, Date, Math, JSON, setInterval() {}, location: { reload() {} },
     setTimeout: (f, ms) => { if (ms < 1000) setImmediate(f); },   // the wait for a started run never ends here
     clearTimeout() {}, addEventListener() {},
@@ -30,23 +31,26 @@ async function press(answers, prompts, { stale = false } = {}) {
   const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(setImmediate); };
   await settle();
   if (!stale) { await btn.click(); await settle(); }
-  return { token: store.get("gh-token-v1"), started: store.has("update-last-v1"), asked, alerts, tried };
+  return { token: store.get("gh-token-v1"), update: store.get("gh-actions-token-v1"), started: store.has("update-last-v1"), asked, alerts, tried };
 }
 const refused = [403, "Resource not accessible by personal access token"];
 
 (async () => {
   let r = await press({ old: refused, good: [204] }, [" good "]);
-  assert.deepStrictEqual([r.token, r.started, r.tried], ["good", true, ["old", "good"]], "a new token is saved and used straight away");
+  assert.deepStrictEqual([r.token, r.update, r.started, r.tried], ["old", "good", true, ["old", "good"]], "a token for updates is saved beside the other and used straight away");
   assert(r.asked[0].includes(refused[1]), "GitHub's own reason is shown");
 
   r = await press({ old: refused }, [null]);
-  assert.deepStrictEqual([r.token, r.started, r.asked.length], ["old", false, 1], "Cancel keeps the saved token");
+  assert.deepStrictEqual([r.token, r.update, r.started, r.asked.length], ["old", undefined, false, 1], "Cancel changes nothing");
 
   r = await press({ old: refused, bad: refused }, ["bad", null]);
-  assert.deepStrictEqual([r.token, r.asked.length], ["old", 2], "a refused replacement doesn't push out the old one");
+  assert.deepStrictEqual([r.token, r.update, r.asked.length], ["old", undefined, 2], "a refused one isn't kept");
 
   r = await press({ old: refused, typo: [401, "Bad credentials"], good: [204] }, ["typo", "good"]);
-  assert.deepStrictEqual([r.token, r.started], ["good", true], "a mistyped one can be tried again");
+  assert.deepStrictEqual([r.token, r.update, r.started], ["old", "good", true], "a mistyped one can be tried again");
+
+  r = await press({ mine: [401, "Bad credentials"] }, [], { update: "mine" });
+  assert.deepStrictEqual([r.token, r.update, r.alerts.length], ["old", undefined, 1], "an expired update token goes; the one that saves his data stays");
 
   r = await press({ old: [403, "You have exceeded a secondary rate limit."] }, []);
   assert.deepStrictEqual([r.token, r.asked.length, r.alerts.length], ["old", 0, 1], "a rate limit isn't blamed on the token");

@@ -1,0 +1,36 @@
+# Prices for the games on Aaron's collecting list (scripts/collecting.py), for Games > Collecting: every game once a
+# day, and a game he has just added straight away (the app starts this with new = true).
+# Reads games/collecting.json in the private state repository and writes games/collecting-prices.json there.
+#
+# Needs the STATE_TOKEN repository secret; ITAD_KEY adds Fanatical (see prices.yml). The logs are public: the script only prints counts.
+name: Collecting prices
+
+on:
+  schedule:
+    - cron: "11 18 * * *"      # after prices.yml, so the stores aren't asked by both at once
+  workflow_dispatch:
+    inputs:
+      new:
+        description: Only games that haven't been looked up yet
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collecting
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
+          ITAD_KEY: ${{ secrets.ITAD_KEY }}
+          CEX_CHECK: "off"      # "on" reads CeX's prices too (see the top of the script)
+        run: python3 scripts/collecting.py ${{ inputs.new && '--new' || '' }}

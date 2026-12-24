@@ -13,10 +13,8 @@
   else root.PW = api;
 })(this, function () {
   "use strict";
-  const STATE_REPO = "custerdomecreative/my-youtube-state";
   const FILES = { list: "games/pricelist.json", prices: "games/prices.json", mine: "games/prices-mine.json" };
-  const LS = { list: "pw-list-v1", prices: "pw-prices-v1", mine: "pw-mine-v1", dirty: "pw-mine-dirty-v1" };
-  const TOKEN_KEY = "gh-token-v1";
+  const LS = { list: "pw-list-v1", prices: "pw-prices-v1", mine: "pw-mine-v1", sha: "pw-mine-sha-v1", dirty: "pw-mine-dirty-v1" };
   const STORES = { steam: "Steam", fanatical: "Fanatical", ps: "PlayStation", nintendo: "Switch" };
   const DAY = 86400000;
 
@@ -122,68 +120,40 @@
   // ---------- browser part ----------
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  const token = () => { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } };
-  let list = lsGet(LS.list, null), prices = lsGet(LS.prices, null), mine = lsGet(LS.mine, {}), dirty = lsGet(LS.dirty, false);
+  const { token } = Store;
+  const listFile = Store.file(FILES.list, LS.list), pricesFile = Store.file(FILES.prices, LS.prices);
+  let mine = lsGet(LS.mine, {}), sha = lsGet(LS.sha, null), dirty = lsGet(LS.dirty, false);
   let loaded = false, problem = "";
   const listeners = new Set();
   const emit = () => listeners.forEach(f => { try { f(); } catch (e) {} });
-  const gh = (path, opts = {}) => fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${path}`, {
-    cache: "no-store", ...opts, headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
+  const keep = () => { lsSet(LS.mine, mine); lsSet(LS.sha, sha); lsSet(LS.dirty, dirty); };
+  const mineFile = {
+    path: FILES.mine, message: "Prices: yours", sha: () => sha, setSha: v => { sha = v; }, text: () => JSON.stringify(mine),
+    take: remote => { mine = mergeMine(mine, remote); }, dirty: () => dirty, clean: () => { dirty = false; }, keep,
+  };
+  const syncer = Store.syncer({
+    pending: () => dirty,
+    async run() {
+      const got = await Promise.allSettled([listFile.load(), pricesFile.load()]);
+      problem = got.some(r => r.status === "rejected") ? "Couldn't reach your prices just now, so this is the last copy on this device." : "";
+      const before = JSON.stringify(mine);
+      try { await Store.syncFile(mineFile, await Store.shaOf(FILES.mine)); }
+      finally { if (!loaded || problem || got.some(r => r.value) || JSON.stringify(mine) !== before) { loaded = true; emit(); } }
+    },
   });
-  const fromB64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
-  const toB64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-  async function read(path) {      // { data, sha }, or null if the file isn't there
-    const res = await gh(path);
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(String(res.status));
-    const j = await res.json();
-    return { data: JSON.parse(fromB64(j.content)), sha: j.sha };
-  }
-
-  async function saveMine() {
-    for (let attempt = 0; dirty && attempt < 3; attempt++) {
-      const now = await read(FILES.mine);
-      if (now) mine = mergeMine(mine, now.data);
-      const text = JSON.stringify(mine);
-      const res = await gh(FILES.mine, { method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "Prices: yours", content: toB64(text), ...(now ? { sha: now.sha } : {}) }) });
-      if (res.status === 409 || res.status === 422) continue;      // another device wrote first: merge and try again
-      if (!res.ok) throw new Error(String(res.status));
-      if (JSON.stringify(mine) === text) dirty = false;
-      lsSet(LS.mine, mine); lsSet(LS.dirty, dirty);
-    }
-  }
-  let saving = Promise.resolve();
-  const queueSave = () => (saving = saving.then(saveMine).catch(() => { /* kept on this device; tried again at the next load */ }));
-
-  let loading = null;
-  function load() {
-    if (!token()) { loaded = true; emit(); return Promise.resolve(); }
-    if (!loading) loading = (async () => {
-      const got = await Promise.allSettled([read(FILES.list), read(FILES.prices), read(FILES.mine)]);
-      const val = i => (got[i].status === "fulfilled" && got[i].value ? got[i].value.data : null);
-      if (val(0)) lsSet(LS.list, list = val(0));
-      if (val(1)) lsSet(LS.prices, prices = val(1));
-      if (val(2)) lsSet(LS.mine, mine = mergeMine(mine, val(2)));
-      problem = got.slice(0, 2).some(r => r.status === "rejected") ? "Couldn't reach your prices just now, so this is the last copy on this device." : "";
-      loaded = true;
-      if (dirty) queueSave();
-      emit();
-    })().finally(() => { loading = null; });
-    return loading;
-  }
+  const load = () => (token() ? syncer.sync() : (loaded = true, emit(), Promise.resolve()));
   function set(slug, change) {
     mine = { ...mine, [slug]: { price: null, ...mine[slug], ...change, t: Date.now() } };
     dirty = true;
-    lsSet(LS.mine, mine); lsSet(LS.dirty, dirty);
+    keep();
     emit();
-    if (token()) queueSave();
+    if (token()) syncer.soon(3000);   // a few taps in a row are saved together
   }
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
   return {
     ...pure, load, setTarget: (slug, price) => set(slug, { price }), setHave: (slug, have) => set(slug, { have }), today, onChange: f => { listeners.add(f); return () => listeners.delete(f); },
-    games: store => view(list, prices, mine, store), prices: () => prices, hasList: () => !!list, isLoaded: () => loaded,
-    hasToken: () => !!token(), problem: () => problem, news: () => news(view(list, prices, mine), prices, today()), deal: games => deal(games || view(list, prices, mine), today()),
+    games: store => view(listFile.get(), pricesFile.get(), mine, store), prices: pricesFile.get, hasList: () => !!listFile.get(), isLoaded: () => loaded,
+    hasToken: () => !!token(), problem: () => problem, news: () => news(view(listFile.get(), pricesFile.get(), mine), pricesFile.get(), today()), deal: games => deal(games || view(listFile.get(), pricesFile.get(), mine), today()),
   };
 });

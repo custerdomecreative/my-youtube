@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Which sites the pages may talk to, so nothing slipped into a page could send the keys kept on this device anywhere else.
+     A new service needs adding to connect-src on every page (tests/pages.test.js checks they match). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://api.anthropic.com https://www.googleapis.com https://en.wikipedia.org https://openlibrary.org; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="build" content="__BUILD__">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Settings · The Margin</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="The Margin">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#dbe6e1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#10292b" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="news.css">
+<script src="keep.js"></script>
+<script src="store.js"></script>
+<script src="sync.js"></script>
+<script src="datacache.js"></script>
+<script src="toolbar.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Settings</h1>
+    <div class="updated" id="updated"></div>
+  </header>
+  <main id="settings"><p class="loading">Loading…</p></main>
+</div>
+<script src="news-core.js"></script>
+<script src="jobs.js"></script>
+<script src="settings.js"></script>
+<script src="updater.js"></script>
+</body>
+</html>

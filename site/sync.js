@@ -6,9 +6,7 @@
 // same device-only GitHub token as the Update button, which needs
 // "Contents: Read and write" on the private state repository.
 (() => {
-  const STATE_REPO = "custerdomecreative/my-youtube-state";
   const STATE_PATH = "state.json";
-  const TOKEN_KEY = "gh-token-v1";
   const META_KEY = "sync-meta-v1";
   // localStorage key -> kind. Sets hold ids; lists hold saved items.
   const TRACKED = { "watched-v1": "watched", "finished-v1": "finished", "news-read-v1": "read", "later-v1": "videoLater", "news-later-v1": "newsLater", "favourites-v1": "favourites",
@@ -193,14 +191,9 @@
     return changed;
   }
 
-  // --- GitHub contents API ---
-  const token = () => { try { return rawGet.call(localStorage, TOKEN_KEY); } catch (e) { return null; } };
-  const gh = (opts = {}, path = STATE_PATH) => fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${path}`, {
-    cache: "no-store", ...opts,
-    headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
-  });
-  const toB64 = s => { const bytes = new TextEncoder().encode(s); let out = ""; for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(out); };
-  const fromB64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
+  // --- GitHub (store.js) ---
+  const { token, toB64, fromB64 } = Store;
+  const gh = (opts = {}, path = STATE_PATH) => Store.contents(path, opts);
 
   let status = "";
   function show(text, title = "") {
@@ -214,7 +207,7 @@
 
   let busy = false, again = false, pendingReload = false;
   async function sync(attempt = 0) {
-    if (!token()) return show("Sync off", "Enter your GitHub token (via Update now) to sync between devices.");
+    if (!token()) return show("Sync off", "Add your GitHub token in Settings (in the Menu) to sync between devices.");
     if (busy) { again = true; return; }
     busy = true;
     try {
@@ -232,8 +225,7 @@
       }
       else if (res.status === 404 && attempt === 0) {
         // Missing file, or no access to the repository: probe the repository itself.
-        const repo = await fetch(`https://api.github.com/repos/${STATE_REPO}`, { cache: "no-store", headers: { Authorization: `Bearer ${token()}` } });
-        if (!repo.ok) throw new Error("setup");
+        await Store.probe();
       } else if (res.status === 401 || res.status === 403 || res.status === 404) throw new Error("setup");
       else throw new Error("http");
 
@@ -255,11 +247,11 @@
       show("Synced ✓");
       if (changed) reloadWhenIdle();
     } catch (e) {
-      if (e.message === "setup") show("Sync needs setup", `The token needs "Contents: Read and write" access to ${STATE_REPO}.`);
+      if (e.message === "setup") show("Sync needs setup", `The token needs "Contents: Read and write" access to ${Store.REPO}.`);
       else show("Sync failed — will retry");
     } finally {
       busy = false;
-      if (again) { again = false; schedule(); }
+      if (again) { again = false; schedule(1500); }
     }
   }
 
@@ -274,31 +266,32 @@
   }
 
   // Another device changed things: pages that can redraw themselves do (window.onStateSynced);
-  // others reload, but never in the middle of a video or an open article.
+  // others reload, but never in the middle of a video, an open article or typing (keep.js).
   function reloadWhenIdle() {
     if (typeof window.onStateSynced === "function") { try { return window.onStateSynced(); } catch (e) { /* reload instead */ } }
-    if (document.querySelector(".player iframe, .reader, .pseudo-fs") || document.hidden) pendingReload = true;
+    if (Keep.busy() || document.hidden) pendingReload = true;
     else location.reload();
   }
 
-  let timer, slowTimer = null;
-  function schedule() { clearTimeout(timer); clearTimeout(slowTimer); slowTimer = null; timer = setTimeout(sync, 1500); }
-  // Positions change every few seconds while watching: send them about once a minute.
-  // When the page is hidden (phone locked, app switched) timers may not run for long,
-  // so send the first change straight away, then at most once a minute.
+  // Every save is a commit in the private repository, so ticks made close together go as one, and positions (which
+  // change every few seconds while watching) go every five minutes. Leaving the page sends whatever is waiting.
+  let timer = null, slowTimer = null;
+  const SOON = 5000, SLOW = 5 * 60000;
+  function schedule(ms = SOON) { clearTimeout(timer); clearTimeout(slowTimer); slowTimer = null; timer = setTimeout(() => { timer = null; sync(); }, ms); }
+  // When the page is hidden (phone locked, app switched) timers may not run for long, so send the first
+  // position straight away, then at the same pace.
   let lastHiddenSend = 0;
   function scheduleSlow() {
-    if (document.hidden && Date.now() - lastHiddenSend > 60000) { lastHiddenSend = Date.now(); return schedule(); }
-    if (!slowTimer) slowTimer = setTimeout(() => { slowTimer = null; sync(); }, 60000);
+    if (document.hidden && Date.now() - lastHiddenSend > SLOW) { lastHiddenSend = Date.now(); return schedule(300); }
+    if (!timer && !slowTimer) slowTimer = setTimeout(() => { slowTimer = null; sync(); }, SLOW);
   }
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      // Leaving or locking the phone: send any batched positions now.
-      if (slowTimer) { clearTimeout(slowTimer); slowTimer = null; setTimeout(sync, 300); }
+      if (timer || slowTimer) { lastHiddenSend = Date.now(); clearTimeout(timer); clearTimeout(slowTimer); timer = slowTimer = null; sync(); }
       return;
     }
-    if (pendingReload && !document.querySelector(".player iframe, .reader, .pseudo-fs")) { pendingReload = false; return reloadWhenIdle(); }
+    if (pendingReload && !Keep.busy()) { pendingReload = false; return reloadWhenIdle(); }
     sync();
   });
   document.addEventListener("DOMContentLoaded", () => { if (status) show(status); sync(); });

@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Which sites the pages may talk to, so nothing slipped into a page could send the keys kept on this device anywhere else.
+     A new service needs adding to connect-src on every page (tests/pages.test.js checks they match). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://api.anthropic.com https://www.googleapis.com https://en.wikipedia.org https://openlibrary.org; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="build" content="__BUILD__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>News · The Margin</title>
@@ -22,6 +25,8 @@
 </script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="news.css">
+<script src="keep.js"></script>
+<script src="store.js"></script>
 <script src="sync.js"></script>
 <script src="datacache.js"></script>
 <script src="toolbar.js"></script>
@@ -70,6 +75,8 @@
 </div>
 
 <script src="news-core.js"></script>
+<script src="reader.js"></script>
+<script src="tabs.js"></script>
 <script src="paper.js"></script>
 <script>
   // Everything here is stored on this device only. News opens on today's paper, a short finished list
@@ -81,6 +88,7 @@
     read: new Set(load(KEYS.read, [])),
     later: load(KEYS.later, []),    // full stories, oldest-saved first
     save() { store(KEYS.read, [...this.read]); store(KEYS.later, this.later); },
+    list: () => current(),
     changed(s, paint) { if (belongs(s)) { paint(); counts(); } else render(); },
   };
   let source = load(KEYS.source, "");
@@ -193,17 +201,13 @@
   });
 
   // --- Controls ---
-  function go(name, hash) {
-    setView(name);
-    history.replaceState(null, "", location.pathname + location.search + hash);
-    render();
-  }
-  document.querySelectorAll("#mode a").forEach(a => a.addEventListener("click", e => {
-    e.preventDefault();
-    if (a.dataset.mode === "paper") go("paper", "");
-    else go(view === "paper" ? "new" : view, "#all");
-  }));
-  document.querySelectorAll("#uptodate a").forEach(a => a.addEventListener("click", e => { e.preventDefault(); go(a.dataset.go, "#all"); }));
+  let inAll = "new";               // which of New / Later / All was last open in All stories
+  const mode = Tabs.wire({
+    links: document.querySelectorAll("#mode a"), nameOf: a => a.dataset.mode,
+    urlOf: name => (name === "paper" ? "" : "#all"), fromUrl: () => (/^#(all|later)$/.test(location.hash) ? "all" : "paper"),
+    show(name) { if (view !== "paper") inAll = view; setView(name === "paper" ? "paper" : inAll); render(); },
+  });
+  document.querySelectorAll("#uptodate a").forEach(a => a.addEventListener("click", e => { e.preventDefault(); inAll = a.dataset.go; mode.go("all"); }));
   document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", () => { setView(btn.dataset.view); render(); }));
   $("source").addEventListener("change", e => { clearUndo(); source = e.target.value; store(KEYS.source, source); render(); });
   $("q").addEventListener("input", e => { clearUndo(); query = e.target.value.trim(); render(); });
@@ -230,8 +234,8 @@
     render();
     openWanted();
   }
-  // The front page links to a story as news.html?story=<id>: open it here. The address keeps ?story=
-  // until the story is open, because a sync or update can reload the page first and would lose it.
+  // The front page links to a story as news.html?story=<id>: open it here. The address keeps ?story= while
+  // it's open (reader.js), so a reload opens it again.
   function openWanted() {
     const id = new URLSearchParams(location.search).get("story");
     if (!id) return;
@@ -246,20 +250,19 @@
         if (node) break;
       }
     }
-    const u = new URL(location.href);
-    u.searchParams.delete("story");
-    history.replaceState(null, "", u.pathname + u.search + (view === "paper" ? "" : "#all"));
-    if (!node) return;
-    node.scrollIntoView();
-    const btn = node.querySelector(".story-actions > :first-child");
-    if (btn && btn.tagName === "BUTTON") btn.click();
+    const u = new URL(location.href), story = searchPool().find(s => s.id === id);
+    if (!(story && story.text)) u.searchParams.delete("story");
+    history.replaceState(history.state, "", u.pathname + u.search + (view === "paper" ? "" : "#all"));
+    mode.at(view === "paper" ? "paper" : "all");
+    if (node) node.scrollIntoView({ block: "center" });
+    if (story && story.text) Reader.open(story, st, { linked: true });
   }
 
   function refreshFromStorage() {
     if ($("app").hidden) return;   // still locked or loading
     st.read = new Set(load(KEYS.read, []));
     st.later = load(KEYS.later, []);
-    if (document.querySelector(".reader")) return counts();   // don't close an open article
+    if (Reader.isOpen()) return counts();   // the list is redrawn when the article is closed
     buildSourceMenu();
     render();
   }

@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Which sites the pages may talk to, so nothing slipped into a page could send the keys kept on this device anywhere else.
+     A new service needs adding to connect-src on every page (tests/pages.test.js checks they match). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://api.anthropic.com https://www.googleapis.com https://en.wikipedia.org https://openlibrary.org; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="build" content="__BUILD__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Games · The Margin</title>
@@ -18,6 +21,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="news.css">
+<script src="keep.js"></script>
+<script src="store.js"></script>
 <script src="sync.js"></script>
 <script src="datacache.js"></script>
 <script src="toolbar.js"></script>
@@ -63,12 +68,34 @@
   .wl-cut { color: var(--accent); font-weight: 700; }
   .wl-when { font-weight: 700; font-size: 15px; }
   .wl-text .sub { margin-top: 2px; }
-  .wl-offer { white-space: nowrap; }
-  .wl-link { background: none; border: 0; padding: 8px 0 4px; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .wl-offer a, .wl-offer .wl-cut { white-space: nowrap; }
+  /* Text links with room for a thumb. */
+  .wl-text h3 a, .wl-price a, .wl-offer a, .col-shops > a { display: inline-block; padding-block: 6px; }
+  .wl-text h3 a { padding-block: 5px; }
+  .wl-link { background: none; border: 0; min-height: 40px; padding: 8px 0; font: inherit; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .wl-target { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
   .wl-target input { width: 84px; font: inherit; font-size: 16px; padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--r, 6px); background: var(--surface); color: var(--ink); }
   .wl-target input[aria-invalid] { border-color: var(--danger); }
-  .wl-target .wl-link { padding: 4px 0; }
+  @media (max-width: 480px) {      /* six tabs on a phone: closer together, and scrolling sideways if they still don't fit */
+    html #desk { overflow-x: auto; scrollbar-width: none; }
+    html #desk a { padding: 7px 4px; font-size: 13px; }
+  }
+  /* Collecting (rows are the Prices ones) */
+  .col-undo { position: fixed; z-index: 30; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); box-sizing: border-box; display: flex; gap: 12px; align-items: center; justify-content: space-between;
+    width: max-content; max-width: calc(100vw - 32px); padding: 9px 14px; border: 1px solid var(--gold); background: var(--raised); color: var(--ink); font-size: 15px; }
+  #col-list .wl-bar .tick { flex: none; }
+  .col-got { color: var(--ink); font-weight: 700; }
+  .col-shops { line-height: 1.7; }
+  .col-form { display: grid; gap: 10px; margin-top: 10px; }
+  .col-field span { display: block; margin-bottom: 3px; font-size: 13px; color: var(--muted); }
+  .col-form input, .col-form select, .col-form textarea, .col-add input { box-sizing: border-box; width: 100%; font: inherit; font-size: 16px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r, 6px); background: var(--surface); color: var(--ink); }
+  .col-form [aria-invalid] { border-color: var(--danger); }
+  .col-form .wl-acts { align-items: center; }
+  .col-add { padding: 10px 0 14px; border-bottom: 1px solid var(--line); }
+  .col-add .wl-target input { flex: 1; min-width: 0; }
+  .col-pick { display: flex; gap: 12px; align-items: center; width: 100%; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .col-pick .cover { flex: none; width: 42px; height: 56px; object-fit: cover; background: var(--surface); }
+  .col-pick .sub { display: block; }
   .wl-none { margin-top: 28px; }
   .wl-none summary { cursor: pointer; color: var(--muted); padding: 8px 0; }
 </style>
@@ -80,7 +107,7 @@
     <div class="updated" id="updated"></div>
   </header>
   <nav class="switch sub" id="desk" aria-label="The Games desk">
-    <a href="games.html#playing" data-tab="playing" aria-current="page">Playing</a><a href="games.html#news" data-tab="news">News</a><a href="games.html#videos" data-tab="videos">Videos</a><a href="games.html#podcasts" data-tab="podcasts">Podcasts</a><a href="games.html#prices" data-tab="prices">Prices</a>
+    <a href="games.html#playing" data-tab="playing" aria-current="page">Playing</a><a href="games.html#news" data-tab="news">News</a><a href="games.html#videos" data-tab="videos">Videos</a><a href="games.html#podcasts" data-tab="podcasts">Podcasts</a><a href="games.html#prices" data-tab="prices">Prices</a><a href="games.html#collecting" data-tab="collecting">Collecting</a>
   </nav>
 
   <!-- Playing: what's on the Backloggd "Playing" shelf, and the play journal -->
@@ -125,6 +152,11 @@
     <main id="price-list"></main>
   </section>
 
+  <!-- Collecting: the physical games he wants, and the ones on his shelf (col-data.js, collecting.js) -->
+  <section id="p-collecting" hidden>
+    <main id="col-list"></main>
+  </section>
+
   <!-- Videos: the games channels -->
   <section id="p-videos" hidden>
     <div class="toolbar">
@@ -147,9 +179,12 @@
 </div>
 
 <script src="news-core.js"></script>
+<script src="reader.js"></script>
+<script src="tabs.js"></script>
 <script src="player.js"></script>
 <script src="gm-data.js"></script>
 <script src="pr-data.js"></script>
+<script src="col-data.js"></script>
 <script>
   // The Games desk: what's being played (with the play journal, gm-data.js), games news and games videos.
   // Read and watched ticks are shared with News and Watch; the Read Later and Watch Later lists are the
@@ -158,8 +193,8 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
 
-  // ---------- Tabs: Playing / News / Videos / Podcasts / Prices ----------
-  const TABS = ["playing", "news", "videos", "podcasts", "prices"];
+  // ---------- Tabs: Playing / News / Videos / Podcasts / Prices / Collecting ----------
+  const TABS = ["playing", "news", "videos", "podcasts", "prices", "collecting"];
   let tab = "playing";
   function showTab(name) {
     tab = name;
@@ -168,12 +203,9 @@
       if (a.dataset.tab === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
   }
-  document.querySelectorAll("#desk a").forEach(a => a.addEventListener("click", e => {
-    e.preventDefault();
-    showTab(a.dataset.tab);
-    history.replaceState(null, "", location.pathname + location.search + `#${a.dataset.tab}`);
-  }));
-  showTab(params.get("v") ? "videos" : params.get("story") ? "news" : TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "playing");
+  const tabFromUrl = () => { const q = new URLSearchParams(location.search); return q.get("v") ? "videos" : q.get("story") ? "news" : TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "playing"; };
+  Tabs.wire({ links: document.querySelectorAll("#desk a"), nameOf: a => a.dataset.tab, urlOf: name => `#${name}`, show: showTab, fromUrl: tabFromUrl });
+  showTab(tabFromUrl());
 
   // ---------- Playing ----------
   const fmtDay = iso => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -194,14 +226,15 @@
     if (e.src === "voice" && e.raw && e.text && e.text !== e.raw) kids.push(el("details", { className: "raw" }, [el("summary", { textContent: "As spoken" }), document.createTextNode(e.raw)]));
     box.replaceChildren(...kids);
     edit.addEventListener("click", () => {
-      const ta = el("textarea", { value: e.text || e.raw });
+      const key = `journal-edit:${e.id}`, ta = Keep.draft(key, el("textarea", { value: e.text || e.raw, ariaLabel: "Edit note" }));
       const save = el("button", { className: "tick", type: "button", textContent: "Save" });
       const cancel = el("button", { className: "tick", type: "button", textContent: "Cancel" });
       box.replaceChildren(ta, el("div", { className: "row" }, [save, cancel]));
       ta.focus();
-      save.addEventListener("click", () => { if (ta.value.trim()) GM.setText(e.id, ta.value); else renderPlaying(); });
-      cancel.addEventListener("click", renderPlaying);
+      save.addEventListener("click", () => { Keep.drop(key); ta.blur(); if (ta.value.trim()) GM.setText(e.id, ta.value); renderPlaying(); });
+      cancel.addEventListener("click", () => { Keep.drop(key); ta.blur(); renderPlaying(); });
     });
+    if (Keep.has(`journal-edit:${e.id}`)) edit.click();   // an edit that wasn't finished: open it again
     del.addEventListener("click", () => {
       GM.remove(e.id);
       toastUndo("Note deleted", () => GM.restore(e.id));
@@ -209,9 +242,9 @@
     return box;
   }
   function addNoteEl(slug) {
-    const ta = el("textarea", { placeholder: "A thought about where you're up to…", ariaLabel: "Add a note" });
+    const key = `journal:${slug}`, ta = Keep.draft(key, el("textarea", { placeholder: "A thought about where you're up to…", ariaLabel: "Add a note" }));   // shared with Today's note box
     const save = el("button", { className: "tick", type: "button", textContent: "Add note" });
-    save.addEventListener("click", () => { if (GM.addTyped(slug, ta.value)) ta.value = ""; });
+    save.addEventListener("click", () => { if (!GM.addTyped(slug, ta.value)) return; Keep.drop(key); ta.value = ""; ta.blur(); });
     return el("div", { className: "add-note" }, [ta, el("div", { className: "row" }, [save])]);
   }
   function gameBlock(g, playingNow) {
@@ -259,9 +292,8 @@
     if (earlier.length) out.push(el("h2", { className: "section-label", textContent: "Earlier games" }), ...earlier.map(g => gameBlock(g, false)));
     const st = GM.getStatus();
     const hints = [];
-    if (!GM.hasToken()) hints.push("Sync isn't set up on this device, so notes stay here until it is (set it up in Watch).");
-    else if (!GM.hasKey()) hints.push("Voice notes are kept as spoken until this device has your Anthropic key (add it in the Commonplace Book), then Claude tidies them.");
-    hints.push("Voice notes: a “Game note” Shortcut that saves your dictation to games/inbox/ in my-youtube-state (a copy of your Voice note Shortcut with that folder) files them here.");
+    if (!GM.hasToken()) hints.push("Sync isn't set up on this device, so notes stay here until it is (set it up in Settings, in the Menu).");
+    else if (!GM.hasKey()) hints.push("Voice notes are kept as spoken until this device has your Anthropic key (add it in Settings), then Claude tidies them.");
     out.push(el("p", { className: "hint", textContent: [st.text && !["synced", "setup", "idle"].includes(st.state) ? st.text : "", ...hints].filter(Boolean).join(" ") }));
     $("plist").replaceChildren(...out);
     $("pwarn").hidden = !(info && info.error);
@@ -288,6 +320,7 @@
     read: new Set(load(NK.read, [])),
     later: load(NK.later, []),
     save() { store(NK.read, [...this.read]); store(NK.later, this.later); },
+    list: () => nInView(nView),
     changed(s, paint) { if (nBelongs(s)) { paint(); nCounts(); } else nRender(); },
   };
   let nView = "new", stories = [], encrypted = null, newsReady = false;
@@ -363,8 +396,8 @@
     nRender();
     openStory();
   }
-  // A story links here as games.html?story=<id>. The address keeps ?story= until the story is open,
-  // because a sync or update can reload the page first and would lose it.
+  // A story links here as games.html?story=<id>. The address keeps ?story= while it's open (reader.js), so a
+  // reload opens it again.
   function openStory() {
     const id = params.get("story");
     if (!id) return;
@@ -375,16 +408,15 @@
       if (node) break;
       nSetView(name); nRender(); node = find();
     }
-    clearParam("story");
-    if (!node) return;
-    node.scrollIntoView();
-    const btn = node.querySelector(".story-actions > :first-child");
-    if (btn && btn.tagName === "BUTTON") btn.click();
+    const story = [...stories, ...ns.later].find(s => s.id === id), readable = story && story.text;
+    clearParam(readable ? "" : "story", "news");
+    if (node) node.scrollIntoView({ block: "center" });
+    if (readable) Reader.open(story, ns, { linked: true });
   }
-  function clearParam(name) {
+  function clearParam(name, tabName) {   // and say which tab it was on, now the parameter doesn't
     const u = new URL(location.href);
     u.searchParams.delete(name);
-    history.replaceState(null, "", u.pathname + u.search + u.hash);
+    history.replaceState(history.state, "", `${u.pathname}${u.search}#${tabName}`);
   }
   (async () => {
     try {
@@ -579,7 +611,7 @@
       if (node) break;
       vSetView(name); vRender(); node = find();
     }
-    clearParam("v");
+    clearParam("v", "videos");
     if (!node) return;
     node.scrollIntoView({ block: "center" });
     const play = node.querySelector(".player > button");
@@ -626,7 +658,7 @@
   function refreshFromStorage() {
     ns.read = new Set(load(NK.read, [])); ns.later = load(NK.later, []);
     watched = new Set(load(VK.watched, [])); vLater = load(VK.later, []);
-    if (newsReady) { if (document.querySelector("#nlist .reader")) nCounts(); else nRender(); }
+    if (newsReady) { if (Reader.isOpen()) nCounts(); else nRender(); }
     renderPods();
     if (videosReady) { if (document.querySelector(".player iframe, .pseudo-fs")) vCounts(); else vRender(); }
   }
@@ -639,6 +671,7 @@
   window.addEventListener("storage", e => { if ([NK.read, NK.later, VK.watched, VK.later, "progress-v1", "favourites-v1"].includes(e.key)) refreshSoon(); });
 </script>
 <script src="prices.js"></script>
+<script src="collecting.js"></script>
 <script src="updater.js"></script>
 </body>
 </html>

@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Which sites the pages may talk to, so nothing slipped into a page could send the keys kept on this device anywhere else.
+     A new service needs adding to connect-src on every page (tests/pages.test.js checks they match). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://api.anthropic.com https://www.googleapis.com https://en.wikipedia.org https://openlibrary.org; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="build" content="__BUILD__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Podcasts &amp; Newsletters · The Margin</title>
@@ -18,6 +21,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="news.css">
+<script src="keep.js"></script>
+<script src="store.js"></script>
 <script src="sync.js"></script>
 <script src="datacache.js"></script>
 <script src="toolbar.js"></script>
@@ -51,6 +56,8 @@
 </div>
 
 <script src="news-core.js"></script>
+<script src="reader.js"></script>
+<script src="tabs.js"></script>
 <script>
   // Podcasts & Newsletters. Built by `fetch_news.py listen` from listen-feeds.json, encrypted with the news password.
   //  - Podcasts: new episodes of each show. "Listen in the NYT app" opens the show's page on nytimes.com, which
@@ -64,6 +71,7 @@
     read: new Set(load(KEYS.read, [])),
     later: load(KEYS.later, []),
     save() { store(KEYS.read, [...this.read]); store(KEYS.later, this.later); },
+    list: () => newsletters(),
     changed(s, paint) { paint(); },
   };
   let tab = "podcasts", items = [], encrypted = null, show = load(KEYS.show, "");
@@ -81,11 +89,12 @@
 
   function episodeCard(s) {
     const listen = el("a", { className: "tick", textContent: `Listen in ${s.app || "the NYT app"} ↗`, href: s.link, target: "_blank", rel: "noopener" });
+    const headline = el("a", { className: "title-link", textContent: s.title, href: s.link, target: "_blank", rel: "noopener" });
     const played = el("button", { className: "tick" });
     const node = el("article", { className: "card story" }, [
       el("div", { className: "story-top" }, [el("div", { className: "text" }, [
         el("div", { className: "sub", textContent: [s.source, day(s.published), s.duration ? minutes(s.duration) : ""].filter(Boolean).join(" · ") }),
-        el("p", { className: "title", textContent: s.title }),
+        el("p", { className: "title" }, [headline]),
         el("p", { className: "summary", textContent: s.summary }),
       ])]),
       el("div", { className: "story-actions" }, [listen, played]),
@@ -97,7 +106,7 @@
       played.textContent = r ? "Played ✓" : "Mark played";
     };
     const set = value => { if (value) st.read.add(s.id); else st.read.delete(s.id); st.save(); paint(); };
-    listen.addEventListener("click", () => set(true));
+    for (const a of [listen, headline]) a.addEventListener("click", () => set(true));
     played.addEventListener("click", () => set(!st.read.has(s.id)));
     paint();
     return node;
@@ -126,14 +135,11 @@
     });
     if (!$("app").hidden) render();
   }
-  document.querySelectorAll("#desk a").forEach(a => a.addEventListener("click", e => {
-    e.preventDefault();
-    showTab(a.dataset.tab);
-    history.replaceState(null, "", location.pathname + `#${a.dataset.tab}`);
-  }));
+  const tabFromUrl = () => (location.hash === "#newsletters" ? "newsletters" : "podcasts");
+  const desk = Tabs.wire({ links: document.querySelectorAll("#desk a"), nameOf: a => a.dataset.tab, urlOf: name => `#${name}`, show: showTab, fromUrl: tabFromUrl });
   $("show").addEventListener("change", e => { show = e.target.value; store(KEYS.show, show); render(); });
   const params = new URLSearchParams(location.search);
-  showTab(location.hash === "#newsletters" ? "newsletters" : "podcasts");
+  showTab(tabFromUrl());
 
   function showUnlock(message) {
     $("app").hidden = true;
@@ -150,18 +156,15 @@
     // The front page links to an issue as listen.html?story=<id>: open it in the reader.
     const id = params.get("story");
     const wanted = id && items.find(x => x.id === id);
-    if (wanted && wanted.kind !== "podcast") showTab("newsletters");
+    if (wanted && wanted.kind !== "podcast") { showTab("newsletters"); desk.at("newsletters"); }
     render();
     if (id) {
-      const u = new URL(location.href);
-      u.searchParams.delete("story");
-      history.replaceState(null, "", u.pathname + u.search + u.hash);
+      const u = new URL(location.href), readable = wanted && wanted.kind !== "podcast" && wanted.text;
+      if (!readable) u.searchParams.delete("story");
+      history.replaceState(history.state, "", `${u.pathname}${u.search}#${tab}`);
       const node = document.querySelector(`#list [data-id="${CSS.escape(id)}"]`);
-      if (node) {
-        node.scrollIntoView();
-        const btn = node.querySelector(".story-actions > :first-child");
-        if (btn && btn.tagName === "BUTTON") btn.click();
-      }
+      if (node) node.scrollIntoView({ block: "center" });
+      if (readable) Reader.open(wanted, st, { linked: true });
     }
   }
 
@@ -169,7 +172,7 @@
     if ($("app").hidden) return;
     st.read = new Set(load(KEYS.read, []));
     st.later = load(KEYS.later, []);
-    if (document.querySelector(".reader")) return;   // don't close an open issue
+    if (Reader.isOpen()) return;   // redrawn when it's closed
     render();
   }
   let refreshTimer;

@@ -23,9 +23,8 @@
   else root.GM = api;
 })(this, function () {
   "use strict";
-  const STATE_REPO = "custerdomecreative/my-youtube-state";
   const ROOT = "games", JOURNAL = "games/journal.json", INBOX = "games/inbox", UPNEXT = "games/upnext.json", BACKLOG = "games/backlog.json";
-  const TOKEN_KEY = "gh-token-v1", AI_KEY = "cp-anthropic-key-v1";
+  const AI_KEY = "cp-anthropic-key-v1";
   const LS = { journal: "gm-journal-v1", sha: "gm-journal-sha-v1", dirty: "gm-journal-dirty-v1", playing: "gm-playing-v1", upnext: "gm-upnext-v1", backlog: "gm-backlog-v1", otd: "gm-otd-v2" };
   const MODEL = "claude-haiku-5-5";   // tidying a few spoken sentences: the cheap model is plenty
 
@@ -133,17 +132,17 @@
   // ---------- browser part ----------
   const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-  const token = () => { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } };
+  const { token, listDir, getText } = Store;
   const aiKey = () => { try { return localStorage.getItem(AI_KEY) || ""; } catch (e) { return ""; } };
   const newId = () => "t-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   let journal = lsGet(LS.journal, {}), sha = lsGet(LS.sha, null), dirty = lsGet(LS.dirty, false);
   let playing = lsGet(LS.playing, null);   // last playing.json seen: { updated, games, error }
-  let upnext = lsGet(LS.upnext, null);     // last games/upnext.json seen
+  const upnextFile = Store.file(UPNEXT, LS.upnext, d => d && Array.isArray(d.games)), backlogFile = Store.file(BACKLOG, LS.backlog, d => d && Array.isArray(d.lists));
   const listeners = new Set();
   const emit = () => listeners.forEach(f => { try { f(); } catch (e) {} });
   function persist() { lsSet(LS.journal, journal); lsSet(LS.sha, sha); lsSet(LS.dirty, dirty); }
-  function change() { dirty = true; persist(); emit(); scheduleSync(1500); }
+  function change() { dirty = true; persist(); emit(); syncer.soon(1500); }
   const gameInfo = slug => ((playing && playing.games) || []).find(g => g.slug === slug) || gamesWithNotes(journal).find(g => g.slug === slug) || null;
 
   // ---------- what's being played ----------
@@ -156,27 +155,16 @@
     return playing;
   }
 
-  // ---------- Up Next (from the private repo) ----------
-  async function loadUpNext() {
-    if (!token()) return upnext;
-    try {
-      const res = await gh(UPNEXT, {}, true);
-      if (res.ok) { const d = JSON.parse(await res.text()); if (d && Array.isArray(d.games) && !same(d, upnext)) { upnext = d; lsSet(LS.upnext, d); emit(); } }
-    } catch (e) { /* keep the copy on this device */ }
-    return upnext;
+  // ---------- Up Next and the backlog spotlight (from the private repo) ----------
+  // Fetched again only when they've changed; offline, the copy on this device stands.
+  async function loadLists() {
+    if (!token()) return;
+    await Store.checkHead();
+    const got = await Promise.allSettled([upnextFile.load(), backlogFile.load()]);
+    if (got.some(r => r.value)) emit();
   }
-
-  // ---------- Backlog spotlight (from the private repo) ----------
-  let backlog = lsGet(LS.backlog, null);
-  async function loadBacklog() {
-    if (!token()) return backlog;
-    try {
-      const res = await gh(BACKLOG, {}, true);
-      if (res.ok) { const d = JSON.parse(await res.text()); if (d && Array.isArray(d.lists) && !same(d, backlog)) { backlog = d; lsSet(LS.backlog, d); emit(); } }
-    } catch (e) { /* keep the copy on this device */ }
-    return backlog;
-  }
-  const spotlight = day => backlogPick(backlog, day, [...((playing && playing.games) || []), ...((upnext && upnext.games) || [])].map(g => g.slug));
+  const upNext = () => (upnextFile.get() || {}).games || [];
+  const spotlight = day => backlogPick(backlogFile.get(), day, [...((playing && playing.games) || []), ...upNext()].map(g => g.slug));
 
   // ---------- On this day (onthisday/MM.json, built from Wikidata; summary and picture from Wikipedia) ----------
   // The day's game is the best known one released on this date at least 10 years ago. Kept on the device for the day.
@@ -292,53 +280,25 @@ Call record_notes once with every note's index. If you can't use the tool, reply
     return changed;
   }
 
-  // ---------- sync with the private repository ----------
-  const enc = p => p.split("/").map(encodeURIComponent).join("/");
-  const toB64 = s => { const bytes = new TextEncoder().encode(s); let out = ""; for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(out); };
-  const gh = (path, opts = {}, raw = false) => fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${enc(path)}`, {
-    cache: "no-store", ...opts,
-    headers: { Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
-  });
-  const fail = res => { throw new Error(res.status === 401 || res.status === 403 ? "setup" : "http"); };
-  async function listDir(path) {
-    const res = await gh(path);
-    if (res.status === 404) return new Map();
-    if (!res.ok) fail(res);
-    const list = await res.json();
-    return new Map((Array.isArray(list) ? list : []).filter(e => e.type === "file").map(e => [e.name, e.sha]));
-  }
-  async function getText(path) { const res = await gh(path, {}, true); if (!res.ok) fail(res); return res.text(); }
-  async function put(text, base) {
-    const res = await gh(JOURNAL, { method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: "Play journal", content: toB64(text), ...(base ? { sha: base } : {}) }) });
-    if (res.status === 409 || res.status === 422) return null;
-    if (!res.ok) fail(res);
-    return (await res.json()).content.sha;
-  }
-
-  let status = { state: "idle", text: "" };
-  function setStatus(state, text) { status = { state, text }; emit(); }
-  let busy = false, again = false, timer = null;
-  function scheduleSync(ms) { clearTimeout(timer); timer = setTimeout(() => sync(), ms); }
-
+  // ---------- sync with the private repository (store.js) ----------
+  const journalFile = {
+    path: JOURNAL, message: "Play journal", sha: () => sha, setSha: v => { sha = v; }, text: () => JSON.stringify(journal),
+    take(remote) {
+      const merged = mergeRecords(journal, remote);
+      if (!same(merged, mergeRecords({}, remote))) dirty = true;   // ours has something theirs hasn't
+      if (!same(merged, journal)) { journal = merged; emit(); }
+    },
+    dirty: () => dirty, clean: () => { dirty = false; }, keep: persist,
+  };
   // Pull journal.json, take in new notes from the inbox, tidy, save, then clear the inbox. Safe to call any time.
-  async function sync() {
-    clearTimeout(timer);
-    if (!token()) return setStatus("setup", "Needs sync set up");
-    if (busy) { again = true; return; }
-    busy = true;
-    try {
-      setStatus("syncing", "Syncing…");
+  const syncer = Store.syncer({
+    pending: () => dirty, onStatus: () => emit(),
+    done: () => (tidyError ? `Synced ✓ · couldn't tidy notes: ${tidyError}` : "Synced ✓"),
+    async run() {
       if (!playing) await loadPlaying();
       const [rootDir, inbox] = await Promise.all([listDir(ROOT), listDir(INBOX)]);
-      const remoteSha = rootDir.get("journal.json") || null;
-      if (remoteSha && remoteSha !== sha) {
-        const remote = JSON.parse(await getText(JOURNAL) || "{}");
-        const merged = mergeRecords(journal, remote);
-        if (!same(merged, mergeRecords({}, remote))) dirty = true;   // ours has something theirs hasn't
-        if (!same(merged, journal)) { journal = merged; emit(); }
-        sha = remoteSha; persist();
-      }
+      const at = rootDir.get("journal.json") || null;
+      if (at && at !== sha) { journalFile.take(await Store.getJson(JOURNAL)); sha = at; persist(); }
       // New notes from the Shortcut.
       const taken = [];
       for (const [name, fsha] of inbox) {
@@ -354,38 +314,18 @@ Call record_notes once with every note's index. If you can't use the tool, reply
         taken.push([name, fsha]);
       }
       await tidyPending();
-      // Save (merging if another device wrote in the meantime).
-      for (let attempt = 0; dirty && attempt < 3; attempt++) {
-        const snapshot = JSON.stringify(journal);
-        const next = await put(snapshot, sha);
-        if (next) { sha = next; if (JSON.stringify(journal) === snapshot) dirty = false; persist(); break; }
-        const now = (await listDir(ROOT)).get("journal.json");
-        if (now) { journal = mergeRecords(journal, JSON.parse(await getText(JOURNAL) || "{}")); sha = now; persist(); emit(); } else sha = null;
-      }
-      if (dirty) throw new Error("http");
+      if (dirty) await Store.syncFile(journalFile, at);
       // The journal holds the notes now: clear their inbox files.
-      for (const [name, fsha] of taken) {
-        await gh(`${INBOX}/${name}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: "Game note filed", sha: fsha }) });
-      }
-      setStatus("synced", tidyError ? `Synced ✓ · couldn't tidy notes: ${tidyError}` : "Synced ✓");
-    } catch (e) {
-      if (e.message === "setup") setStatus("setup", "Sync needs setup");
-      else if (!navigator.onLine || e instanceof TypeError) setStatus("offline", dirty ? "Offline: saved on this device, will sync" : "Offline");
-      else setStatus("error", "Sync failed: will retry");
-    } finally {
-      busy = false;
-      if (again) { again = false; scheduleSync(1500); }
-    }
-  }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && token()) sync(); else if (document.hidden && dirty) sync(); });
-  window.addEventListener("online", () => sync());
+      for (const [name, fsha] of taken) await Store.deleteFile(`${INBOX}/${name}`, fsha, "Game note filed");
+    },
+  });
 
   return {
     ...pure, MODEL,
-    sync, loadPlaying, onChange: f => { listeners.add(f); return () => listeners.delete(f); },
-    getStatus: () => status, hasToken: () => !!token(), hasKey: () => !!aiKey(),
+    sync: () => syncer.sync(), loadPlaying, onChange: f => { listeners.add(f); return () => listeners.delete(f); },
+    getStatus: () => syncer.status(), hasToken: () => !!token(), hasKey: () => !!aiKey(),
     playing: () => (playing && playing.games) || [], playingInfo: () => playing,
-    loadUpNext, upNext: () => (upnext && upnext.games) || [], loadBacklog, spotlight, loadOnThisDay, onThisDay: day => (otd && otd.day === day ? otd : null), noteOfTheDay: day => dailyNote(journal, day),
+    loadLists, upNext, spotlight, loadOnThisDay, onThisDay: day => (otd && otd.day === day ? otd : null), noteOfTheDay: day => dailyNote(journal, day),
     entries: slug => entriesFor(journal, slug), unfiled: () => entriesFor(journal, null), games: () => gamesWithNotes(journal),
     latest: slug => entriesFor(journal, slug)[0] || null, get: id => journal[id],
     addTyped, setText, setGame, remove, restore,

@@ -141,7 +141,8 @@ body.no-scroll { overflow: hidden; }
 .meta { padding: 12px 14px 14px; display: flex; gap: 12px; align-items: flex-start; }
 .text { flex: 1; min-width: 0; }
 .title { font-weight: 700; margin: 0 0 4px; font-size: 16px; line-height: 1.3; }
-.sub { color: var(--muted); font-size: 13px; }  .tick {
+.sub { color: var(--muted); font-size: 13px; }
+.tick {
   flex: none; border: 1px solid var(--line); background: transparent; color: var(--ink);
   border-radius: var(--r); padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
 }
@@ -485,3 +486,11 @@ html .update-btn { padding: 4px 12px; }
 .card.moved-on .upnext { border-bottom: 0; }
 .card.watched .upnext img { filter: none; }
 .card.watched .upnext .title { color: var(--ink); }
+
+/* Small buttons still need room for a thumb. */
+html .update-btn, html .bulk .tick { min-height: 36px; }
+html .uptodate a { padding: 8px 4px; }
+a.menu-item { text-decoration: none; }
+.menu-note { margin-left: auto; font-size: 13px; color: var(--accent); }
+.chrome-btn.dot { position: relative; }
+.chrome-btn.dot::after { content: ""; position: absolute; right: -2px; top: 9px; width: 8px; height: 8px; background: var(--accent); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }

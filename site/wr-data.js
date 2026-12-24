@@ -18,9 +18,8 @@
 })(this, function () {
   "use strict";
 
-  const STATE_REPO = "custerdomecreative/my-youtube-state";
+  const Store = typeof module === "object" && module.exports ? require("./store.js") : window.Store;
   const ROOT = "writing", IDEAS = `${ROOT}/ideas.json`, LOG = `${ROOT}/log.json`, SDIR = `${ROOT}/stories`;
-  const TOKEN_KEY = "gh-token-v1";
   const K = { ideas: "wr-ideas-v1", stories: "wr-stories-v1", log: "wr-log-v1", shas: "wr-shas-v1", dirty: "wr-dirty-v1" };
   const REVIEW_DATE = "2027-03-31";        // the end-of-March writing review
   const MAX_VERSIONS = 40;                 // saved versions kept per story (his own saves are never pruned first)
@@ -201,19 +200,17 @@ How to give notes:
   const lsGet = (k, fallback) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } };
   let full = false;
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); full = false; } catch (e) { full = true; } };
-  const token = () => { try { return localStorage.getItem(TOKEN_KEY); } catch (e) { return null; } };
+  const { token, listDir } = Store;
   let ideas = lsGet(K.ideas, {}), stories = lsGet(K.stories, {}), log = lsGet(K.log, {}), shas = lsGet(K.shas, {});
   let dirty = lsGet(K.dirty, { ideas: false, log: false, stories: [] });
   const persist = () => { lsSet(K.ideas, ideas); lsSet(K.stories, stories); lsSet(K.log, log); lsSet(K.shas, shas); lsSet(K.dirty, dirty); };
   const listeners = new Set(), statusListeners = new Set();
   const onChange = fn => { listeners.add(fn); return () => listeners.delete(fn); };
   const emit = () => listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
-  let status = { state: token() ? "idle" : "setup", text: token() ? "" : "Needs sync set up" };
   const onStatus = fn => { statusListeners.add(fn); return () => statusListeners.delete(fn); };
-  function setStatus(state, text) { status = { state, text }; statusListeners.forEach(fn => { try { fn(status); } catch (e) {} }); }
   const today = () => ymd(new Date());
   const markStory = id => { if (!dirty.stories.includes(id)) dirty.stories.push(id); };
-  const changed = (what, id) => { if (what === "story") markStory(id); else dirty[what] = true; persist(); emit(); scheduleFlush(15000); };
+  const changed = (what, id) => { if (what === "story") markStory(id); else dirty[what] = true; persist(); emit(); syncer.soon(15000); };
 
   // ---------- ideas ----------
   const allIdeas = () => Object.values(ideas).filter(i => !i.deleted).sort((a, b) => (a.created < b.created ? 1 : -1));
@@ -315,110 +312,47 @@ How to give notes:
     return text;
   }
 
-  // ---------- sync with the private repository ----------
-  const enc = p => p.split("/").map(encodeURIComponent).join("/");
-  const toB64 = s => { const bytes = new TextEncoder().encode(s); let out = ""; for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(out); };
-  const gh = (path, opts = {}, raw = false) => fetch(`https://api.github.com/repos/${STATE_REPO}/contents/${enc(path)}`, {
-    cache: "no-store", ...opts,
-    headers: { Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(opts.headers || {}) },
+  // ---------- sync with the private repository (store.js) ----------
+  const setSha = path => sha => { if (sha) shas[path] = sha; else delete shas[path]; };
+  const mergedFile = (name, path, message, get, set, merge) => ({
+    path, message, sha: () => shas[path], setSha: setSha(path), text: () => JSON.stringify(get()),
+    take(remote) {
+      const merged = merge(get(), remote);
+      if (!same(merged, merge({}, remote))) dirty[name] = true;   // ours has something theirs hasn't: send it back
+      if (!same(merged, get())) { set(merged); emit(); }
+    },
+    dirty: () => dirty[name], clean: () => { dirty[name] = false; }, keep: persist,
   });
-  const fail = res => { throw new Error(res.status === 401 || res.status === 403 ? "setup" : "http"); };
-  async function listDir(path) {
-    const res = await gh(path);
-    if (res.status === 404) {
-      const repo = await fetch(`https://api.github.com/repos/${STATE_REPO}`, { cache: "no-store", headers: { Authorization: `Bearer ${token()}` } });
-      if (!repo.ok) throw new Error("setup");
-      return new Map();
-    }
-    if (!res.ok) fail(res);
-    const list = await res.json();
-    return new Map((Array.isArray(list) ? list : []).filter(e => e.type === "file").map(e => [e.name, e.sha]));
-  }
-  async function getJson(path) { const res = await gh(path, {}, true); if (!res.ok) fail(res); return JSON.parse(await res.text()); }
-  async function put(path, obj, sha, message) {
-    const res = await gh(path, { method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, content: toB64(JSON.stringify(obj)), ...(sha ? { sha } : {}) }) });
-    if (res.status === 409 || res.status === 422) return null;
-    if (!res.ok) fail(res);
-    return (await res.json()).content.sha;
-  }
-
-  // One file: take in what another device wrote (merge), then send ours if it's waiting.
-  const FILES = {
-    ideas: { path: IDEAS, get: () => ideas, set: v => { ideas = v; }, merge: mergeRecords, msg: "Story ideas" },
-    log: { path: LOG, get: () => log, set: v => { log = v; }, merge: mergeLog, msg: "Writing log" },
-  };
-  async function syncFile(name, dirSha) {
-    const f = FILES[name];
-    if (dirSha && dirSha !== shas[f.path]) {
-      const remote = await getJson(f.path), merged = f.merge(f.get(), remote);
-      if (!same(merged, f.get())) { f.set(merged); emit(); }
-      if (!same(merged, f.merge({}, remote))) dirty[name] = true;   // ours has something theirs hasn't: send it back
-      shas[f.path] = dirSha; persist();
-    }
-    if (!dirty[name]) return;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const snapshot = JSON.stringify(f.get());
-      const sha = await put(f.path, f.get(), shas[f.path], f.msg);
-      if (sha) { shas[f.path] = sha; if (JSON.stringify(f.get()) === snapshot) dirty[name] = false; persist(); return; }
-      const now = (await listDir(ROOT)).get(f.path.split("/").pop());   // written elsewhere meanwhile: merge and retry
-      if (now) { f.set(f.merge(f.get(), await getJson(f.path))); shas[f.path] = now; persist(); emit(); } else delete shas[f.path];
-    }
-    throw new Error("http");
-  }
-  async function syncStory(id, dirSha) {
+  const ideasFile = mergedFile("ideas", IDEAS, "Story ideas", () => ideas, v => { ideas = v; }, mergeRecords);
+  const logFile = mergedFile("log", LOG, "Writing log", () => log, v => { log = v; }, mergeLog);
+  const storyFile = id => {
     const path = `${SDIR}/${id}.json`;
-    if (dirSha && dirSha !== shas[path]) {
-      const remote = await getJson(path), local = stories[id];
-      const merged = mergeStory(local, remote, dirty.stories.includes(id));
-      if (!same(merged, canonStory(remote))) markStory(id);
-      if (!local || !same(merged, canonStory(local))) { stories[id] = merged; emit(); }
-      shas[path] = dirSha; persist();
-    }
-    if (!dirty.stories.includes(id)) return;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const stamp = JSON.stringify(stories[id]);
-      const sha = await put(path, stories[id], shas[path], "Writing");
-      if (sha) { shas[path] = sha; if (JSON.stringify(stories[id]) === stamp) dirty.stories = dirty.stories.filter(x => x !== id); persist(); return; }
-      const now = (await listDir(SDIR)).get(`${id}.json`);
-      if (now) { stories[id] = mergeStory(stories[id], await getJson(path), true); shas[path] = now; persist(); emit(); } else delete shas[path];
-    }
-    throw new Error("http");
-  }
-
-  let busy = false, again = false, timer = null;
-  function scheduleFlush(ms) { clearTimeout(timer); timer = setTimeout(() => sync(), ms); }
+    return {
+      path, message: "Writing", sha: () => shas[path], setSha: setSha(path), text: () => JSON.stringify(stories[id]),
+      take(remote) {
+        const local = stories[id], merged = mergeStory(local, remote, dirty.stories.includes(id));
+        if (!same(merged, canonStory(remote))) markStory(id);
+        if (!local || !same(merged, canonStory(local))) { stories[id] = merged; emit(); }
+      },
+      dirty: () => dirty.stories.includes(id), clean: () => { dirty.stories = dirty.stories.filter(x => x !== id); }, keep: persist,
+    };
+  };
   const pendingCount = () => dirty.stories.length + (dirty.ideas ? 1 : 0) + (dirty.log ? 1 : 0);
-  async function sync() {
-    clearTimeout(timer);
-    if (!token()) return setStatus("setup", "Needs sync set up");
-    if (busy) { again = true; return; }
-    busy = true;
-    try {
-      setStatus("syncing", "Syncing…");
+  const syncer = Store.syncer({
+    pending: () => pendingCount() > 0,
+    done: () => (full ? "Synced (this device is full)" : "Synced ✓"),
+    onStatus: status => statusListeners.forEach(fn => { try { fn(status); } catch (e) {} }),
+    async run() {
       const [rootDir, storyDir] = await Promise.all([listDir(ROOT), listDir(SDIR)]);
-      await syncFile("ideas", rootDir.get("ideas.json"));
-      await syncFile("log", rootDir.get("log.json"));
+      await Store.syncFile(ideasFile, rootDir.get("ideas.json"));
+      await Store.syncFile(logFile, rootDir.get("log.json"));
       const ids = new Set([...dirty.stories, ...[...storyDir.keys()].filter(n => n.endsWith(".json")).map(n => n.slice(0, -5))]);
-      for (const id of ids) await syncStory(id, storyDir.get(`${id}.json`));
+      for (const id of ids) await Store.syncFile(storyFile(id), storyDir.get(`${id}.json`));
       persist();
-      setStatus("synced", full ? "Synced (this device is full)" : "Synced ✓");
-    } catch (e) {
-      if (e.message === "setup") setStatus("setup", "Sync needs setup");
-      else if (!navigator.onLine || e instanceof TypeError) setStatus("offline", pendingCount() ? "Offline: saved on this device, will sync" : "Offline");
-      else setStatus("error", "Sync failed: will retry");
-    } finally {
-      busy = false;
-      if (again) { again = false; scheduleFlush(1500); }
-    }
-  }
-  if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", () => { if (document.hidden) { if (pendingCount()) sync(); } else if (token()) sync(); });
-    window.addEventListener("online", () => sync());
-    window.addEventListener("pagehide", () => { if (pendingCount()) sync(); });
-  }
+    },
+  });
 
-  return { ...pure, sync, onChange, onStatus, getStatus: () => status, pendingCount, isDirty: () => pendingCount() > 0, hasToken: () => !!token(),
+  return { ...pure, sync: () => syncer.sync(), onChange, onStatus, getStatus: () => syncer.status(), pendingCount, isDirty: () => pendingCount() > 0, hasToken: () => !!token(),
     allIdeas, addIdea, updateIdea, deleteIdea, restoreIdea, getIdea: id => ideas[id],
     allStories, getStory, newStory, updateStory, deleteStory, restoreStory, setDraft, saveVersion, restoreVersion, deleteVersion, saveNote, liveNotes, deleteFeedback,
     hasKey, editorNotes, MODEL, myProgress: () => progress(log, today(), sid => !!getStory(sid)), today,
