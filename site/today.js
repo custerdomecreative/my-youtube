@@ -66,6 +66,17 @@
     const q = CP.dailyQueue();
     const total = q.pending.length + q.done;
     const first = q.pending.length ? CP.findHighlight(q.pending[0]) : null;
+    // Between books (nothing pinned as Now reading) the review steps back to one quiet line; the full passage
+    // comes back by itself when a book is pinned (by hand, or by starting one on Goodreads).
+    const reading = CP.nowReading();
+    const quiet = !(reading && reading.pinned);
+    box.classList.toggle("quiet", quiet);
+    if (quiet) {
+      if (first) leadId = first.h.id;
+      return void box.append(el("div", { class: "review-line" }, kicker("Today's review", "small"),
+        first ? el("a", { href: "commonplace.html#review", text: `${q.pending.length} ${q.pending.length === 1 ? "passage" : "passages"} to review →` })
+          : el("span", { class: "quiet", text: total ? "Done for today ✓" : "Nothing due today" })));
+    }
     if (first) {
       leadId = first.h.id;
       box.append(

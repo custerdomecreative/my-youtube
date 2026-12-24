@@ -44,7 +44,7 @@ Actions tab → "Update watch list" → "Run workflow".
 page where the site allows it (not NYT).
 
 - **Today's paper** is RTÉ News, BBC World and the NYT from the last 24 hours, plus
-  at most one rugby or football story from BBC Sport and one from VGC. Which stories
+  at most one rugby or football story from BBC Sport (VGC is on the Games desk). Which stories
   make the paper is decided in `site/paper.js`, shared with the front page so they
   always agree; edit the sport word lists at the top of that file. The paper is
   chosen before you start reading, so it only gets shorter. Everything else

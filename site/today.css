@@ -32,6 +32,15 @@
 .quote.sm { font-size: 17px; line-height: 1.4; font-weight: 400; display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
 .cite { margin-top: 10px; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .lead .cite { font-size: 14px; margin-top: 18px; }
+/* Today's review between books: one line */
+.review-line { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.review-line .kicker { margin: 0; }
+/* With the review down to one line, it runs across the top and the paper takes the wide column */
+@media (min-width: 960px) {
+  .front-grid:has(#lead.quiet) { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); grid-template-areas: "lead lead" "lib news"; }
+  .front-grid:has(#lead.quiet) .cell.lead { padding: 0 0 12px; }
+}
+.review-line a, .review-line .quiet { font-size: 14px; }
 .cite i { font-style: italic; }
 .cite a { color: inherit; }
 .chip { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: var(--muted); margin-left: 4px; }
