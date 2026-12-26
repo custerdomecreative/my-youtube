@@ -1,0 +1,33 @@
+# The games coming out over the next year, from IGDB (scripts/upcoming.py), once a day, for Games > Upcoming.
+# Writes games/releases.json in the private state repository. Run it by hand from the Actions tab to check now.
+#
+# Needs the STATE_TOKEN repository secret (the same one as prices.yml), and IGDB_CLIENT_ID and IGDB_CLIENT_SECRET
+# from an application at https://dev.twitch.tv/console/apps. Without those two it does nothing. The logs are public:
+# the script only prints counts.
+name: Upcoming games
+
+on:
+  schedule:
+    # Before prices.yml, which then looks up the games he tracks.
+    - cron: "11 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upcoming
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check
+        env:
+          STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
+          IGDB_CLIENT_ID: ${{ secrets.IGDB_CLIENT_ID }}
+          IGDB_CLIENT_SECRET: ${{ secrets.IGDB_CLIENT_SECRET }}
+        run: python3 scripts/upcoming.py

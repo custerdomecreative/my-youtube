@@ -12,7 +12,7 @@ published with GitHub Pages, and it opens on Today.
 | Writing | `writing.html` | Fiction: stories with drafts that save as you type, story notes (characters, places, world), editor's notes from Claude (it comments, never writes your prose), saved versions, an Ideas inbox (typed, a Commonplace highlight's **Story idea** button, or text shared to Save quote starting "Story idea") and Progress (words and writing days per week up to the end-of-March review). Private, synced to `writing/` in the state repository. On the phone tab bar it's "Write". |
 | News | `news.html` | **Today's paper** (a short finished list that ends "You're up to date") and **All stories** (the whole feed, with New / Later / All, source filter and search). |
 | Podcasts & Newsletters | `listen.html` | New episodes of The Daily and The Book Review (each opens the show in the NYT app) and James Clear's 3-2-1, readable on the page. On the phone tab bar it's "Listen". |
-| Games | `games.html` | Three parts: **Play** (the games being played, each with its play journal, Up next and the backlog), **Follow** (games news, videos and podcasts in one feed, or one kind at a time) and **Buy** (what's on sale, coming out and wanted for the shelf, with one search box). Old links such as `#prices` still work. |
+| Games | `games.html` | Four parts: **Play** (the games being played, each with its play journal, Up next and the backlog), **Follow** (games news, videos and podcasts in one feed, or one kind at a time), **Upcoming** (a calendar of new games to track or pass on, and a plan of what to play around them) and **Buy** (what's on sale, coming out and wanted for the shelf, with one search box). Old links such as `#prices` still work. |
 | Search | `find.html` | The magnifying glass at the top (or `/` on a keyboard): one search across highlights, books, the play journal, games, stories, podcasts, newsletters and videos. Nothing typed is sent anywhere. |
 | Settings | `settings.html` | In the Menu: the two GitHub tokens, the news password and the Anthropic key (each kept on the device only and checked as it's saved), and when each automatic job last ran (`site/jobs.js`). |
 | Watch | `watch.html` | The watch list (everything but the games channels), with **Channels** (every channel's full catalogue, with search) as a tab: `watch.html#channels`. **Queue** plays videos one after another: tap *Add to queue* on any video (Watch, Channels, Lectures or the Games desk), play one, and the next starts in the same player when it ends. An *Up next* list sits under the playing video. One queue, synced between devices; works for videos played in the app, not on YouTube itself. |
@@ -127,6 +127,20 @@ files are in `games/` in the private state repository:
 Today shows one game on sale under **On sale from your lists**, and for three days any price
 drop, new release date or game that has come out. The logs are public, so the script prints
 counts only. Tests: `python3 tests/prices_test.py` and `node tests/pr-data.test.js`.
+
+### Upcoming (`site/upcoming.js`, `site/up-data.js`)
+
+The *Upcoming games* workflow (`upcoming.yml`, once a day, or run it by hand from Actions) runs `scripts/upcoming.py`,
+which asks IGDB for everything coming out on PC, PlayStation and Switch in the next year and writes `games/releases.json`
+in the private state repository. It needs two secrets in this repository, `IGDB_CLIENT_ID` and `IGDB_CLIENT_SECRET`, from an
+application at https://dev.twitch.tv/console/apps (free for personal use). Without them it does nothing, and the
+calendar only has the unreleased games on the to-play lists. *Notable* is the 12 most wanted games of each month on IGDB.
+
+What he taps goes in `games/upcoming-mine.json`: **Track** a game, **Pass** on it (it's hidden, and listed under *Passed*
+at the bottom), or, in **My plan**, leave it for later. Unreleased games on the to-play lists start out tracked. The plan
+sets the time between releases, at his hours a week, against the time to beat of the games on Up next. `prices.py` also
+prices the tracked games, so they show in Buy, and on Today in the week they come out. Tests: `python3 tests/upcoming_test.py`
+and `node tests/up-data.test.js`.
 
 ### Collecting (`site/collecting.js`, `site/col-data.js`)
 
@@ -465,7 +479,7 @@ fails if they differ or a script uses a site that isn't allowed.
 ## Saving to the private repository
 
 `site/store.js` is the only code that reads and writes files in `my-youtube-state`. Ticks, the Commonplace Book, the
-play journal, prices, Collecting and Writing all use it, each with its own way of merging. It asks GitHub "has anything
+play journal, prices, Upcoming, Collecting and Writing all use it, each with its own way of merging. It asks GitHub "has anything
 changed?" first, so opening the app when nothing has costs one small request. For a new kind of saved data, use
 `Store.file` (written elsewhere, only read here) or `Store.syncFile` with `Store.syncer` (also changed here).
 

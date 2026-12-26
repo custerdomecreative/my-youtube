@@ -80,7 +80,7 @@ const Find = (() => {
     const all = games([
       { label: "Playing now", list: GM.playing(), href: () => "games.html#playing" },
       { label: g => (g.got ? "On your shelf" : "Collecting"), list: collecting, href: g => `games.html?find=${enc(g.id)}#collecting` },
-      { label: g => (g.have ? "You have it" : price(g) || "On your to-play lists"), list: PW.games(), href: g => `games.html?find=${enc(g.slug)}#prices` },
+      { label: g => (g.have ? "You have it" : price(g) || (g.extra ? "Tracked in Upcoming" : "On your to-play lists")), list: PW.games(), href: g => `games.html?find=${enc(g.slug)}#prices` },
       { label: "Up next", list: GM.upNext(), href: () => "./#wish" },
       { label: "In your journal", list: GM.games(), href: () => "games.html#playing" },
     ]);

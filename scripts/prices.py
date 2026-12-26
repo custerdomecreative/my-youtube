@@ -21,7 +21,10 @@ prices.json:
     games: { slug: { stores: { steam: { id, name, url, price, base, cut, until,
                                        plus, included, edition, at } },
                      release: { date, text, out }, history: [[day, store, cents]], low: { price, store, day } } },
+    extra: [{ id, slug, title, cover, url, platforms, release }],
     events: [{ day, slug, type: "drop" | "date" | "out", store, from, to }] }
+`extra`: games he tracks in the app's Upcoming calendar (releases.json and upcoming-mine.json) that aren't on the
+lists. They're priced like the rest, found by title, so not on PlayStation, which needs a pin.
 A store that can't be reached keeps its last prices (each has the day it was read, `at`).
 
   python scripts/prices.py                          # update the state repo (needs STATE_TOKEN)
@@ -447,6 +450,27 @@ def merge(wanted, old, found, day):
     return data
 
 
+NAMES = {"pc": "Windows PC", "ps": "PlayStation 5", "switch": "Nintendo Switch 2"}
+
+
+def tracked(wanted, old, releases, mine):
+    """The games he tracks that aren't on the lists, for as long as he does, also once they're out and off the calendar."""
+    on = {g.get("id") for g in wanted["games"]} | {g["slug"] for g in wanted["games"]}
+    known = {g["id"]: g for g in (old or {}).get("extra") or []}
+    for r in (releases or {}).get("games") or []:
+        dates = r.get("on") or {}
+        known[r["id"]] = {**{k: r[k] for k in ("id", "slug", "title", "cover", "url") if k in r}, "platforms": [NAMES[p] for p in dates],
+                          **({} if r.get("port") else {"release": {"date": min(dates.values())} if dates else {"text": r.get("text") or "No date yet"}})}
+    out = []
+    for id, g in sorted(known.items()):
+        if id in on or g["slug"] in on or ((mine or {}).get(str(id)) or {}).get("s") not in ("track", "later"):
+            continue
+        if (g.get("release") or {}).get("date", "9999") <= today():
+            g = {k: v for k, v in g.items() if k != "release"}
+        out.append(g)
+    return out
+
+
 def check(wanted, old):
     def one(store):
         games = [(g, wants(g, store)) for g in wanted["games"]]
@@ -480,6 +504,7 @@ def main():
     ap.add_argument("--list", help="a local pricelist.json, instead of the state repository")
     ap.add_argument("--out", help="with --list: the local prices.json to update")
     args = ap.parse_args()
+    extra = []
     if args.list:
         wanted = json.load(open(args.list, encoding="utf-8"))
         old = json.load(open(args.out, encoding="utf-8")) if args.out and os.path.exists(args.out) else None
@@ -497,10 +522,21 @@ def main():
             print(f"Couldn't read the last prices (HTTP {status}).")
             return 1
         old = json.loads(base64.b64decode(current["content"])) if status == 200 else None
+        calendar = {}
+        for name in ("releases.json", "upcoming-mine.json"):
+            status, got = state(name)
+            if status not in (200, 404):
+                print(f"Couldn't read {name} (HTTP {status}).")
+                return 1
+            calendar[name] = json.loads(base64.b64decode(got["content"])) if status == 200 else None
+        extra = tracked(wanted, old, calendar["releases.json"], calendar["upcoming-mine.json"])
+        wanted = {**wanted, "games": wanted["games"] + extra}
     found = check(wanted, old)
     if all(r is None for r in found.values()):
         return 1
     data = merge(wanted, old, found, today())
+    if extra:
+        data["extra"] = extra
     text = json.dumps(data, indent=1, ensure_ascii=False)
     print(f"{sum(1 for g in data['games'].values() if best(g['stores']))} of {len(data['games'])} games have a price; "
           f"{sum(1 for e in data['events'] if e['day'] == data['checked'])} change(s) today.")

@@ -3,7 +3,8 @@
 //   games/pricelist.json     Classics To Play and Modern Games to Play, written weekly by the scheduled Claude task (Backloggd turns
 //                            GitHub's servers away): { updated, games: [{ slug, title, cover, url, year, lists, platforms, as, note, status }] }
 //   games/prices.json        prices, sales, release dates and what changed, written daily by scripts/prices.py
-//                            (its header has the shape). Prices are in euro cents, for Ireland.
+//                            (its header has the shape). Prices are in euro cents, for Ireland. Its `extra` is the games
+//                            he tracks in Upcoming (up-data.js) that aren't on those lists.
 //   games/prices-mine.json   set in the app, per game: { slug: { price, have, t } } merged by time (t). price is "your
 //                            price" (null: taken off); have means he owns it, so it's left out of everything here
 // All three are in the private state repository.
@@ -38,7 +39,9 @@
   // seen since the daily check began. `store` narrows it to one store's prices.
   function view(list, prices, mine, store) {
     const info = (prices && prices.games) || {};
-    return ((list && list.games) || []).map(g => {
+    const listed = (list && list.games) || [], on = new Set(listed.map(g => g.slug));
+    const extra = ((list && prices && prices.extra) || []).filter(g => !on.has(g.slug)).map(g => ({ ...g, extra: true }));
+    return [...listed, ...extra].map(g => {
       const p = info[g.slug] || {};
       const offers = Object.entries(p.stores || {}).filter(([s, o]) => o.price != null && (!store || s === store))
         .map(([s, o]) => ({ store: s, label: STORES[s] || s, ...o, as: (g.as || {})[s] || (o.edition && o.name) || "" })).sort((a, b) => a.price - b.price);
