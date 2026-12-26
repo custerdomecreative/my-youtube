@@ -8,6 +8,7 @@
   // late: how long after its last run a job counts as stopped, with room for GitHub running schedules late.
   const JOBS = [
     { id: "update", name: "News and videos", when: "Through the day, and when you open the app", workflow: "update.yml", late: 14 * HOUR },
+    { id: "upcoming", name: "Upcoming games", when: "Every afternoon", workflow: "upcoming.yml", late: 36 * HOUR },
     { id: "prices", name: "Game prices", when: "Every evening", workflow: "prices.yml", late: 36 * HOUR },
     { id: "collecting", name: "Shelf prices", when: "Every evening", workflow: "collecting.yml", late: 36 * HOUR },
     { id: "goodreads", name: "Goodreads, now reading", when: "Every few hours", workflow: "goodreads.yml", late: 26 * HOUR },
