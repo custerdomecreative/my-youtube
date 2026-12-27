@@ -12,7 +12,7 @@
   const REPO = "custerdomecreative/my-youtube";
   const WORKFLOW = "update.yml";
   const COOLDOWN_MINUTES = 30;          // per device; change or set to 0
-  const STALE_MINUTES = 30;             // auto-update when data is older than this
+  const STALE_MINUTES = 45;             // auto-update when data is older than this: the half-hour timer (clock.yml) has missed one
   const KEYS = { token: "gh-actions-token-v1", shared: "gh-token-v1", last: "update-last-v1", running: "update-running-v1", lock: "update-lock-v1" };
   const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   const set = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };

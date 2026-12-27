@@ -25,7 +25,7 @@ The Games desk took its place in the tab bar.
 ## How it works
 
 - `channels.json` lists the YouTube channels for Watch.
-- Through the day (about every 30 minutes, when GitHub keeps to the schedule), a GitHub Action runs `scripts/fetch_feeds.py`, which reads each
+- Through the day (about every 30 minutes), a GitHub Action runs `scripts/fetch_feeds.py`, which reads each
   channel's public YouTube feed (long-form uploads only, no Shorts) and builds the page data.
 - The site is published with GitHub Pages. Videos play embedded on the page.
 - "Mark watched" and "Mark read" ticks are stored on your device (and synced, see below).
@@ -61,7 +61,7 @@ page where the site allows it (not NYT).
 ## Podcasts & Newsletters
 
 `listen.html` has two tabs, from `listen-feeds.json`, fetched with the news by
-`scripts/fetch_news.py listen` (about every 2 hours) and encrypted with the same
+`scripts/fetch_news.py listen` (about every 30 minutes) and encrypted with the same
 `NEWS_PASSWORD` into `listen-news.enc.json`:
 
 - **Podcasts:** episodes from each show's RSS feed (`"kind": "podcast"`), newest first,
@@ -176,7 +176,7 @@ safely in `journal.json`.
 Each page has an "Update now" button that runs the update workflow on demand
 (30-minute cooldown per device, set in `site/updater.js`). Because GitHub runs
 scheduled jobs late or skips them, a page also starts an update by itself when
-it's opened and the data is more than 30 minutes old (or joins one another device
+it's opened and the data is more than 45 minutes old (or joins one another device
 has already started). It uses the "Start updates"
 token from Settings: a GitHub fine-grained token with access to this repository
 only and the permission "Actions: Read and write". It is kept in that browser's
@@ -184,9 +184,11 @@ storage, never committed or published. A device without one tries its "Save my
 data" token, which did both jobs until December 2026. If GitHub refuses the token,
 the button shows GitHub's reason and asks for one for updates.
 
-Scheduled runs: `update.yml` asks GitHub for a run every 10 minutes, because GitHub
-starts only some of them, and its `due` job drops any that come within 25 minutes
-of the last update.
+**Every half hour.** GitHub starts only about 3 of a schedule's runs a day, so `clock.yml` keeps time instead: each
+run waits half an hour, starts an update (not from 1am to 6am) and starts the next run. The waiting is the wait
+timer on the `half-hour` environment (repository Settings → Environments → half-hour → Wait timer, 29 minutes),
+which uses no machine time. If the chain breaks, the next update of any kind starts it again. `update.yml` keeps a
+schedule as a fallback. The repository is public, so its Actions minutes are free.
 
 ## Sync between devices
 

@@ -2,9 +2,8 @@ name: Update watch list
 
 on:
   schedule:
-    # About every 30 minutes, 6am-11pm Irish winter time (7am-midnight in summer). GitHub starts only some of a
-    # schedule's runs (in Dec 2026, about 3 a day of 34), so it's asked every 10 minutes and the "due" job
-    # below drops the ones that come too soon after the last update.
+    # The half-hour timer (clock.yml) starts most updates. This is the fallback: GitHub starts only about 3 of a
+    # schedule's runs a day, however often it's asked, and the "due" job drops any too soon after the last update.
     - cron: "3,13,23,33,43,53 6-22 * * *"
   workflow_dispatch:   # lets you run it by hand from the Actions tab
   push:
@@ -25,6 +24,9 @@ concurrency:
 jobs:
   due:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write   # to start the half-hour timer again if it has stopped
     outputs:
       go: ${{ steps.check.outputs.go }}
     steps:
@@ -39,6 +41,13 @@ jobs:
             if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt 1500 ]; then go=false; fi
           fi
           echo "go=$go" >> "$GITHUB_OUTPUT"; echo "go=$go"
+      - name: Keep the half-hour timer going
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          going=$(gh api "repos/$GH_REPO/actions/workflows/clock.yml/runs?per_page=5" -q '[.workflow_runs[] | select(.status != "completed")] | length') || exit 0
+          [ "$going" != 0 ] || gh workflow run clock.yml --ref main || echo "::warning::couldn't start the half-hour timer"
 
   test:
     needs: due
@@ -65,7 +74,7 @@ jobs:
         # The fetches write separate files, so they run side by side: an update from
         # the app's button takes about as long as the slowest one, not all of them added up.
         # Only the main watch list must succeed. The Games desk, channel catalogues (need
-        # YOUTUBE_API_KEY) and news (refreshed about every 2 hours, see NEWS_EVERY_MINUTES)
+        # YOUTUBE_API_KEY) and news (see NEWS_EVERY_MINUTES)
         # only warn, so they never stop the rest updating.
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
