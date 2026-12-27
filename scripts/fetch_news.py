@@ -64,10 +64,9 @@ SITE = ROOT / "site"
 CACHE = ROOT / ".cache" / "articles"
 
 PUBLISHED = "https://custerdomecreative.github.io/my-youtube/"
-# The update job runs every 30 minutes for videos; news is only refreshed
-# when the published copy is at least this old (a little under 2 hours, so
-# the half-hourly runs land on a refresh about every 2 hours).
-NEWS_EVERY_MINUTES = 110
+# News is refreshed with the half-hourly updates (Aaron's choice, 27 Dec 2026; it was
+# every 2 hours). An update that comes sooner than this publishes the same news again.
+NEWS_EVERY_MINUTES = 20
 
 MAX_PER_SOURCE = 25       # newest stories kept per source
 MAX_AGE_HOURS = 48         # older stories drop off the page
@@ -456,8 +455,7 @@ def encrypt(payload: dict, password: str) -> dict:
 
 
 def keep_published(now: datetime) -> bool:
-    """Videos update every 30 minutes but news only about every 2 hours, by
-    choice: if the published news is newer than that, publish it again
+    """If the published news is newer than NEWS_EVERY_MINUTES, publish it again
     unchanged. Returns False (so news is fetched) if it can't be loaded."""
     try:
         stamp = f"?t={int(time.time())}"
